@@ -1,0 +1,82 @@
+package com.fixlist.utils;
+
+import android.content.Context;
+import android.net.Uri;
+import android.util.Log;
+import com.fixlist.data.database.AppDatabase;
+import com.fixlist.data.database.entity.*;
+import com.fixlist.data.database.model.OrderWithItems;
+import org.json.*;
+import java.io.*;
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+public class JsonExportHelper {
+    public static boolean exportToJson(Context ctx, Uri uri) {
+        try {
+            AppDatabase db = AppDatabase.getInstance(ctx);
+            JSONObject root = new JSONObject();
+            root.put("exportedAt", new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date()));
+            root.put("app", "FixList");
+
+            JSONArray jC = new JSONArray();
+            for (Client c : db.clientDao().getAllClientsSync()) {
+                JSONObject o=new JSONObject(); o.put("id",c.getId()); o.put("name",s(c.getName()));
+                o.put("phone",s(c.getPhone())); o.put("email",s(c.getEmail()));
+                o.put("address",s(c.getAddress())); o.put("notes",s(c.getNotes())); jC.put(o);
+            }
+            root.put("clients", jC);
+
+            JSONArray jP = new JSONArray();
+            for (Part p : db.partDao().getAllPartsSync()) {
+                JSONObject o=new JSONObject(); o.put("id",p.getId()); o.put("name",s(p.getName()));
+                o.put("article",s(p.getArticle())); o.put("quantity",p.getQuantity());
+                o.put("buyPrice",p.getBuyPrice()); o.put("sellPrice",p.getSellPrice()); jP.put(o);
+            }
+            root.put("parts", jP);
+
+            SimpleDateFormat df = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault());
+            JSONArray jO = new JSONArray();
+            for (OrderWithItems owi : db.orderDao().getAllOrdersWithItemsSync()) {
+                JSONObject o=new JSONObject(); o.put("id",owi.order.getId());
+                o.put("clientName",s(owi.order.getClientName())); o.put("clientPhone",s(owi.order.getClientPhone()));
+                o.put("device",s(owi.order.getDeviceInfo())); o.put("problem",s(owi.order.getProblem()));
+                o.put("status",owi.order.getStatus()); o.put("workPrice",owi.order.getWorkPrice());
+                o.put("paymentStatus",owi.order.getPaymentStatus());
+                o.put("receivedByEmployeeId", owi.order.getReceivedByEmployeeId() != null ? owi.order.getReceivedByEmployeeId() : 0);
+                o.put("completedByEmployeeId", owi.order.getCompletedByEmployeeId() != null ? owi.order.getCompletedByEmployeeId() : 0);
+                o.put("totalPrice",owi.getTotalPrice()); o.put("profit",owi.getProfit());
+                o.put("createdAt",df.format(new Date(owi.order.getCreatedAt())));
+                JSONArray ji=new JSONArray();
+                for (OrderItem i : owi.getItemsSafe()) {
+                    JSONObject io=new JSONObject(); io.put("partName",s(i.getPartName()));
+                    io.put("quantity",i.getQuantity()); io.put("sellPrice",i.getPrice());
+                    io.put("buyCost",i.getBuyCost()); ji.put(io);
+                }
+                o.put("parts",ji); jO.put(o);
+            }
+            root.put("orders", jO);
+
+            JSONArray jE = new JSONArray();
+            for (Employee e : db.employeeDao().getAllSync()) {
+                JSONObject o=new JSONObject(); o.put("id",e.getId()); o.put("name",s(e.getName())); o.put("role",s(e.getRole()));
+                jE.put(o);
+            }
+            root.put("employees", jE);
+
+            JSONArray jCash = new JSONArray();
+            for (CashOperation c : db.cashOperationDao().getAllSync()) {
+                JSONObject o=new JSONObject(); o.put("amount",c.getAmount());
+                o.put("description",s(c.getDescription())); o.put("timestamp",c.getTimestamp());
+                jCash.put(o);
+            }
+            root.put("cash_operations", jCash);
+
+            try (OutputStream os=ctx.getContentResolver().openOutputStream(uri);
+                 OutputStreamWriter w=new OutputStreamWriter(os,"UTF-8")) {
+                w.write(root.toString(2)); w.flush(); return true;
+            }
+        } catch (Exception e) { Log.e("JsonExport",e.getMessage(),e); return false; }
+    }
+    private static String s(String v) { return v!=null?v:""; }
+}

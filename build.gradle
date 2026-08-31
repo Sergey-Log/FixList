@@ -1,0 +1,29 @@
+// Файл: build.gradle (Project: FixList)
+buildscript {
+    ext {
+        // Версии библиотек
+        agp_version = '8.13.2' // ⚠️ Проверь версию! 8.13.2 скорее всего не существует
+        room_version = '2.6.1'
+        lifecycle_version = '2.7.0'
+        material_version = '1.11.0'
+    }
+
+    repositories {
+        google()
+        mavenCentral()
+    }
+
+    dependencies {
+        // Плагин для сборки Android
+        classpath "com.android.tools.build:gradle:$agp_version"
+
+        // ✅ Плагин для Firebase (Google Services) - здесь он уместен!
+        classpath 'com.google.gms:google-services:4.4.2'
+
+        // ❌ testImplementation и androidTestImplementation УДАЛИТЬ ОТСЮДА
+    }
+}
+
+tasks.register('clean', Delete) {
+    delete rootProject.buildDir
+}

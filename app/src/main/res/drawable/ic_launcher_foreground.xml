@@ -1,0 +1,65 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Блокнот с загнутым уголком -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M33,32 L71,32 L80,41 L80,71 A5,5 0 0 1 75,76 L33,76 A5,5 0 0 1 28,71 L28,37 A5,5 0 0 1 33,32 Z" />
+    <!-- Тень загнутого уголка -->
+    <path
+        android:fillColor="#E65100"
+        android:fillAlpha="0.35"
+        android:pathData="M71,32 L80,41 L71,41 Z" />
+    <!-- Строка 1 -->
+    <path android:fillColor="#FF6F00" android:pathData="M33,43.25 L63,43.25 L63,44.75 L33,44.75 Z" />
+    <path android:fillColor="#FF6F00" android:pathData="M71,42 L75,42 L75,46 L71,46 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="0.85"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M71.7,44 L72.7,45.1 L74.3,42.9" />
+    <!-- Строка 2 -->
+    <path android:fillColor="#FF6F00" android:pathData="M33,48.75 L51,48.75 L51,50.25 L33,50.25 Z" />
+    <path android:fillColor="#FF6F00" android:pathData="M71,47.5 L75,47.5 L75,51.5 L71,51.5 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="0.85"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M71.7,49.5 L72.7,50.6 L74.3,48.4" />
+    <!-- Строка 3 -->
+    <path android:fillColor="#FF6F00" android:pathData="M33,54.25 L59,54.25 L59,55.75 L33,55.75 Z" />
+    <path android:fillColor="#FF6F00" android:pathData="M71,53 L75,53 L75,57 L71,57 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="0.85"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M71.7,55 L72.7,56.1 L74.3,53.9" />
+    <!-- Строка 4 -->
+    <path android:fillColor="#FF6F00" android:pathData="M33,59.75 L55,59.75 L55,61.25 L33,61.25 Z" />
+    <path android:fillColor="#FF6F00" android:pathData="M71,58.5 L75,58.5 L75,62.5 L71,62.5 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="0.85"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M71.7,60.5 L72.7,61.6 L74.3,59.4" />
+    <!-- Строка 5 -->
+    <path android:fillColor="#FF6F00" android:pathData="M33,65.25 L47,65.25 L47,66.75 L33,66.75 Z" />
+    <path android:fillColor="#FF6F00" android:pathData="M71,64 L75,64 L75,68 L71,68 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="0.85"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M71.7,66 L72.7,67.1 L74.3,64.9" />
+</vector>
