@@ -15,15 +15,21 @@ public class JsonExportHelper {
     public static boolean exportToJson(Context ctx, Uri uri) {
         try {
             AppDatabase db = AppDatabase.getInstance(ctx);
+            SimpleDateFormat df = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault());
             JSONObject root = new JSONObject();
-            root.put("exportedAt", new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date()));
+            root.put("exportedAt", df.format(new Date()));
             root.put("app", "FixList");
 
             JSONArray jC = new JSONArray();
             for (Client c : db.clientDao().getAllClientsSync()) {
                 JSONObject o=new JSONObject(); o.put("id",c.getId()); o.put("name",s(c.getName()));
                 o.put("phone",s(c.getPhone())); o.put("email",s(c.getEmail()));
-                o.put("address",s(c.getAddress())); o.put("notes",s(c.getNotes())); jC.put(o);
+                o.put("address",s(c.getAddress())); o.put("notes",s(c.getNotes()));
+                o.put("createdAt", df.format(new Date(c.getCreatedAt())));
+                o.put("extraPhones", s(c.getExtraPhones()));
+                o.put("consentObtained", c.isConsentObtained());
+                o.put("consentDate", c.getConsentDate() != null ? df.format(new Date(c.getConsentDate())) : JSONObject.NULL);
+                jC.put(o);
             }
             root.put("clients", jC);
 
@@ -31,11 +37,11 @@ public class JsonExportHelper {
             for (Part p : db.partDao().getAllPartsSync()) {
                 JSONObject o=new JSONObject(); o.put("id",p.getId()); o.put("name",s(p.getName()));
                 o.put("article",s(p.getArticle())); o.put("quantity",p.getQuantity());
-                o.put("buyPrice",p.getBuyPrice()); o.put("sellPrice",p.getSellPrice()); jP.put(o);
+                o.put("buyPrice",p.getBuyPrice()); o.put("sellPrice",p.getSellPrice());
+                o.put("location", s(p.getLocation())); jP.put(o);
             }
             root.put("parts", jP);
 
-            SimpleDateFormat df = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault());
             JSONArray jO = new JSONArray();
             for (OrderWithItems owi : db.orderDao().getAllOrdersWithItemsSync()) {
                 JSONObject o=new JSONObject(); o.put("id",owi.order.getId());
@@ -47,9 +53,18 @@ public class JsonExportHelper {
                 o.put("completedByEmployeeId", owi.order.getCompletedByEmployeeId() != null ? owi.order.getCompletedByEmployeeId() : 0);
                 o.put("totalPrice",owi.getTotalPrice()); o.put("profit",owi.getProfit());
                 o.put("createdAt",df.format(new Date(owi.order.getCreatedAt())));
+                // Баг (аудит): раньше эти поля не входили в бэкап и молча терялись при
+                // восстановлении. org.json пропускает null через put(), поэтому для
+                // nullable-полей используем JSONObject.NULL явно, если значение не задано.
+                o.put("notified", owi.order.isNotified());
+                o.put("statusChangedAt", df.format(new Date(owi.order.getStatusChangedAt())));
+                o.put("manualTotal", owi.order.getManualTotal() != null ? owi.order.getManualTotal() : JSONObject.NULL);
+                o.put("dueAt", owi.order.getDueAt() != null ? df.format(new Date(owi.order.getDueAt())) : JSONObject.NULL);
+                o.put("receivedPayoutOverride", owi.order.getReceivedPayoutOverride() != null ? owi.order.getReceivedPayoutOverride() : JSONObject.NULL);
+                o.put("completedPayoutOverride", owi.order.getCompletedPayoutOverride() != null ? owi.order.getCompletedPayoutOverride() : JSONObject.NULL);
                 JSONArray ji=new JSONArray();
                 for (OrderItem i : owi.getItemsSafe()) {
-                    JSONObject io=new JSONObject(); io.put("partName",s(i.getPartName()));
+                    JSONObject io=new JSONObject(); io.put("partId", i.getPartId()); io.put("partName",s(i.getPartName()));
                     io.put("quantity",i.getQuantity()); io.put("sellPrice",i.getPrice());
                     io.put("buyCost",i.getBuyCost()); ji.put(io);
                 }
@@ -67,7 +82,7 @@ public class JsonExportHelper {
             JSONArray jCash = new JSONArray();
             for (CashOperation c : db.cashOperationDao().getAllSync()) {
                 JSONObject o=new JSONObject(); o.put("amount",c.getAmount());
-                o.put("description",s(c.getDescription())); o.put("timestamp",c.getTimestamp());
+                o.put("description",s(c.getDescription())); o.put("timestamp",c.getTimestamp()); o.put("type",c.getType());
                 jCash.put(o);
             }
             root.put("cash_operations", jCash);

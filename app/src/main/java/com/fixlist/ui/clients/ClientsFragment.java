@@ -26,6 +26,7 @@ import com.fixlist.data.database.entity.Client;
 import com.fixlist.data.database.entity.HistoryLog;
 import com.fixlist.utils.PhoneNumberFormatter;
 import com.fixlist.utils.HistoryLogger;
+import com.fixlist.utils.ClientFormHelper;
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
 
 import java.text.SimpleDateFormat;
@@ -145,8 +146,15 @@ public class ClientsFragment extends Fragment implements com.fixlist.ui.HistoryL
             if (client == null) continue;
             String name = client.getName() != null ? client.getName().toLowerCase() : "";
             String phone = client.getPhone() != null ? client.getPhone().toLowerCase() : "";
+            boolean extraMatch = false;
+            for (String extra : client.getExtraPhonesList()) {
+                if (extra.toLowerCase().contains(lowerQuery)) {
+                    extraMatch = true;
+                    break;
+                }
+            }
 
-            if (name.contains(lowerQuery) || phone.contains(lowerQuery)) {
+            if (name.contains(lowerQuery) || phone.contains(lowerQuery) || extraMatch) {
                 filtered.add(client);
             }
         }
@@ -205,6 +213,18 @@ public class ClientsFragment extends Fragment implements com.fixlist.ui.HistoryL
         EditText editAddress = form.findViewById(R.id.edit_client_address);
         EditText editNotes = form.findViewById(R.id.edit_client_notes);
 
+        android.widget.LinearLayout containerExtraPhones = form.findViewById(R.id.container_extra_phones);
+        com.google.android.material.button.MaterialButton btnAddExtraPhone = form.findViewById(R.id.btn_add_extra_phone);
+        btnAddExtraPhone.setOnClickListener(v -> ClientFormHelper.addExtraPhoneRow(requireContext(), containerExtraPhones, ""));
+
+        android.widget.CheckBox checkboxConsent = form.findViewById(R.id.checkbox_client_consent);
+        android.widget.ImageButton btnConsentInfo = form.findViewById(R.id.btn_client_consent_info);
+        btnConsentInfo.setOnClickListener(v -> new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.client_consent_policy_title)
+                .setMessage(R.string.client_consent_policy_text)
+                .setPositiveButton(android.R.string.ok, null)
+                .show());
+
         boolean isEdit = (client != null);
         if (isEdit) {
             editName.setText(client.getName());
@@ -212,6 +232,10 @@ public class ClientsFragment extends Fragment implements com.fixlist.ui.HistoryL
             editEmail.setText(client.getEmail());
             editAddress.setText(client.getAddress());
             editNotes.setText(client.getNotes());
+            for (String extra : client.getExtraPhonesList()) {
+                ClientFormHelper.addExtraPhoneRow(requireContext(), containerExtraPhones, extra);
+            }
+            checkboxConsent.setChecked(client.isConsentObtained());
         }
 
         AlertDialog dialog = new AlertDialog.Builder(requireContext())
@@ -230,12 +254,23 @@ public class ClientsFragment extends Fragment implements com.fixlist.ui.HistoryL
                 return;
             }
 
+            java.util.List<String> extraPhones = ClientFormHelper.collectExtraPhones(containerExtraPhones);
+            boolean consentObtained = checkboxConsent.isChecked();
+
             if (isEdit) {
+                boolean hadConsentBefore = client.isConsentObtained();
                 client.setName(name);
                 client.setPhone(phone);
                 client.setEmail(getTrimmedText(editEmail));
                 client.setAddress(getTrimmedText(editAddress));
                 client.setNotes(getTrimmedText(editNotes));
+                client.setExtraPhonesList(extraPhones);
+                client.setConsentObtained(consentObtained);
+                if (consentObtained && !hadConsentBefore) {
+                    client.setConsentDate(System.currentTimeMillis());
+                } else if (!consentObtained) {
+                    client.setConsentDate(null);
+                }
 
                 viewModel.updateClient(client,
                         () -> {
@@ -250,6 +285,11 @@ public class ClientsFragment extends Fragment implements com.fixlist.ui.HistoryL
                 newClient.setEmail(getTrimmedText(editEmail));
                 newClient.setAddress(getTrimmedText(editAddress));
                 newClient.setNotes(getTrimmedText(editNotes));
+                newClient.setExtraPhonesList(extraPhones);
+                newClient.setConsentObtained(consentObtained);
+                if (consentObtained) {
+                    newClient.setConsentDate(System.currentTimeMillis());
+                }
 
                 viewModel.insertClient(newClient,
                         () -> {
@@ -265,6 +305,7 @@ public class ClientsFragment extends Fragment implements com.fixlist.ui.HistoryL
         dialog.show();
     }
 
+    /** Добавляет строку с полем ввода дополнительного номера телефона и кнопкой удаления. */
     /**
      * Просмотр деталей клиента.
      */
@@ -279,6 +320,9 @@ public class ClientsFragment extends Fragment implements com.fixlist.ui.HistoryL
                 StringBuilder details = new StringBuilder();
                 details.append(getString(R.string.client_detail_client, fullClient.getName())).append("\n");
                 details.append(getString(R.string.client_detail_phone, fullClient.getPhone())).append("\n");
+                for (String extra : fullClient.getExtraPhonesList()) {
+                    details.append(getString(R.string.client_detail_extra_phone, extra)).append("\n");
+                }
                 if (fullClient.getEmail() != null && !fullClient.getEmail().isEmpty()) {
                     details.append("Email: ").append(fullClient.getEmail()).append("\n");
                 }
@@ -352,12 +396,12 @@ public class ClientsFragment extends Fragment implements com.fixlist.ui.HistoryL
     private void showDeleteConfirm(Client client) {
         new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.dialog_confirm_delete)
-                .setMessage("Удалить клиента \"" + client.getName() + "\"?")
+                .setMessage(getString(R.string.client_delete_confirm_message, client.getName()))
                 .setPositiveButton(R.string.action_delete, (d, which) -> {
                     viewModel.deleteClient(client,
                             () -> {
                                 HistoryLogger.logClientDeleted(requireContext(), client.getName());
-                                Toast.makeText(requireContext(), "Клиент удалён", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(requireContext(), R.string.client_deleted_confirmed, Toast.LENGTH_SHORT).show();
                             },
                             () -> Toast.makeText(requireContext(), R.string.client_save_error, Toast.LENGTH_SHORT).show()
                     );

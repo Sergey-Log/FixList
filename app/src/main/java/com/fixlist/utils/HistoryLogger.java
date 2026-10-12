@@ -57,4 +57,10 @@ public class HistoryLogger {
     public static void logCashDeleted(Context ctx, String description) {
         log(ctx, HistoryLog.CATEGORY_CASH, HistoryLog.ACTION_DELETE, description);
     }
+
+    /** Пункт 5/10: фиксирует смену статуса заказа с точным временем. */
+    public static void logOrderStatusChanged(Context ctx, String orderLabel, String oldStatus, String newStatus) {
+        log(ctx, HistoryLog.CATEGORY_ORDER, HistoryLog.ACTION_STATUS_CHANGE,
+                orderLabel + ": " + oldStatus + " \u2192 " + newStatus);
+    }
 }

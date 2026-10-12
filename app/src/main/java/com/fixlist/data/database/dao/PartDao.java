@@ -54,8 +54,9 @@ public interface PartDao {
     LiveData<Part> getPartById(int id);
 
     /**
-     * Поиск по подстроке в названии или в артикуле (LIKE).
+     * Поиск по подстроке в названии, артикуле или местоположении (LIKE) — чтобы можно
+     * было найти все запчасти на конкретной точке склада по названию местоположения.
      */
-    @Query("SELECT * FROM parts WHERE name LIKE '%' || :query || '%' OR article LIKE '%' || :query || '%' ORDER BY name ASC")
+    @Query("SELECT * FROM parts WHERE name LIKE '%' || :query || '%' OR article LIKE '%' || :query || '%' OR location LIKE '%' || :query || '%' ORDER BY name ASC")
     LiveData<List<Part>> searchParts(String query);
 }

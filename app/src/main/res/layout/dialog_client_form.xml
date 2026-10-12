@@ -44,6 +44,49 @@
 
         </com.google.android.material.textfield.TextInputLayout>
 
+        <!-- Пункт: согласие клиента на обработку персональных данных, включая связь
+             по телефону/SMS. Необязательный чекбокс — не блокирует сохранение,
+             только фиксирует факт. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <CheckBox
+                android:id="@+id/checkbox_client_consent"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/client_consent_checkbox" />
+
+            <ImageButton
+                android:id="@+id/btn_client_consent_info"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/client_consent_policy_title"
+                android:src="@android:drawable/ic_menu_info_details" />
+
+        </LinearLayout>
+
+        <!-- Дополнительные номера телефонов клиента -->
+        <LinearLayout
+            android:id="@+id/container_extra_phones"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_add_extra_phone"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="@string/client_add_extra_phone"
+            android:textAllCaps="false" />
+
         <com.google.android.material.textfield.TextInputLayout
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"

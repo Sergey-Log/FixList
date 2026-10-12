@@ -50,6 +50,7 @@ public class FirebaseDataSync {
         Map<String,Object> m = new HashMap<>();
         m.put("id",p.getId()); m.put("name",safe(p.getName())); m.put("article",safe(p.getArticle()));
         m.put("quantity",p.getQuantity()); m.put("buyPrice",p.getBuyPrice()); m.put("sellPrice",p.getSellPrice());
+        m.put("location", safe(p.getLocation()));
         return m;
     }
 
@@ -58,6 +59,9 @@ public class FirebaseDataSync {
         m.put("id",c.getId()); m.put("name",safe(c.getName())); m.put("phone",safe(c.getPhone()));
         m.put("email",safe(c.getEmail())); m.put("address",safe(c.getAddress())); m.put("notes",safe(c.getNotes()));
         m.put("createdAt",c.getCreatedAt());
+        m.put("extraPhones", safe(c.getExtraPhones()));
+        m.put("consentObtained", c.isConsentObtained());
+        if (c.getConsentDate() != null) m.put("consentDate", c.getConsentDate());
         return m;
     }
 
@@ -71,6 +75,7 @@ public class FirebaseDataSync {
         Map<String,Object> m = new HashMap<>();
         m.put("id",c.getId()); m.put("amount",c.getAmount());
         m.put("description",safe(c.getDescription())); m.put("timestamp",c.getTimestamp());
+        m.put("type", c.getType());
         return m;
     }
 
@@ -94,9 +99,20 @@ public class FirebaseDataSync {
             m.put("receivedByEmployeeId", o.getReceivedByEmployeeId() != null ? o.getReceivedByEmployeeId() : 0);
             m.put("completedByEmployeeId", o.getCompletedByEmployeeId() != null ? o.getCompletedByEmployeeId() : 0);
             m.put("createdAt",o.getCreatedAt()); m.put("updatedAt",o.getUpdatedAt());
+            // Поля, добавленные позже (баг: раньше не синхронизировались вообще — терялись
+            // молча при каждом pull после push с другого устройства). Nullable-поля просто
+            // не кладём в map, если они null — на Firebase это равнозначно отсутствию узла,
+            // и симметрично читается через dblOrNull()/longOrNull() при pull.
+            m.put("notified", o.isNotified());
+            m.put("statusChangedAt", o.getStatusChangedAt());
+            if (o.getManualTotal() != null) m.put("manualTotal", o.getManualTotal());
+            if (o.getDueAt() != null) m.put("dueAt", o.getDueAt());
+            if (o.getReceivedPayoutOverride() != null) m.put("receivedPayoutOverride", o.getReceivedPayoutOverride());
+            if (o.getCompletedPayoutOverride() != null) m.put("completedPayoutOverride", o.getCompletedPayoutOverride());
             Map<String,Object> items = new HashMap<>();
             for (OrderItem i : owi.getItemsSafe()) {
                 Map<String,Object> im = new HashMap<>();
+                im.put("partId", i.getPartId());
                 im.put("partName",safe(i.getPartName())); im.put("quantity",i.getQuantity());
                 im.put("price",i.getPrice()); im.put("buyCost",i.getBuyCost());
                 items.put(String.valueOf(i.getId()), im);
@@ -125,7 +141,7 @@ public class FirebaseDataSync {
                         db.cashOperationDao().deleteAll();
                         for (DataSnapshot s : snap.child("cash_operations").getChildren()) {
                             CashOperation c = new CashOperation(); c.setAmount(dblV(s,"amount"));
-                            c.setDescription(str(s,"description")); c.setTimestamp(longV(s,"timestamp"));
+                            c.setDescription(str(s,"description")); c.setTimestamp(longV(s,"timestamp")); c.setType(intV(s,"type"));
                             db.cashOperationDao().insert(c);
                         }
                         db.historyLogDao().deleteAll();
@@ -138,13 +154,18 @@ public class FirebaseDataSync {
                         for (DataSnapshot s : snap.child("parts").getChildren()) {
                             Part p = new Part(); p.setName(str(s,"name")); p.setArticle(str(s,"article"));
                             p.setQuantity(intV(s,"quantity")); p.setBuyPrice(dblV(s,"buyPrice")); p.setSellPrice(dblV(s,"sellPrice"));
+                            p.setLocation(str(s,"location"));
                             db.partDao().insert(p);
                         }
                         db.clientDao().deleteAllClients();
                         for (DataSnapshot s : snap.child("clients").getChildren()) {
                             Client c = new Client(); c.setName(str(s,"name")); c.setPhone(str(s,"phone"));
                             c.setEmail(str(s,"email")); c.setAddress(str(s,"address")); c.setNotes(str(s,"notes"));
-                            c.setCreatedAt(longV(s,"createdAt")); db.clientDao().insertClient(c);
+                            c.setCreatedAt(longV(s,"createdAt"));
+                            c.setExtraPhones(str(s,"extraPhones"));
+                            c.setConsentObtained(boolV(s,"consentObtained"));
+                            c.setConsentDate(longOrNull(s,"consentDate"));
+                            db.clientDao().insertClient(c);
                         }
                         db.orderDao().deleteAllOrders();
                         for (DataSnapshot s : snap.child("orders").getChildren()) {
@@ -157,14 +178,28 @@ public class FirebaseDataSync {
                             o.setReceivedByEmployeeId(receivedId != 0 ? receivedId : null);
                             o.setCompletedByEmployeeId(completedId != 0 ? completedId : null);
                             o.setCreatedAt(longV(s,"createdAt")); o.setUpdatedAt(longV(s,"updatedAt"));
+                            // Баг (см. push выше): раньше эти поля молча терялись при синхронизации.
+                            o.setNotified(s.child("notified").getValue() != null
+                                    && Boolean.TRUE.equals(s.child("notified").getValue()));
+                            Long statusChangedAt = longOrNull(s,"statusChangedAt");
+                            o.setStatusChangedAt(statusChangedAt != null ? statusChangedAt : o.getCreatedAt());
+                            o.setManualTotal(dblOrNull(s,"manualTotal"));
+                            o.setDueAt(longOrNull(s,"dueAt"));
+                            o.setReceivedPayoutOverride(dblOrNull(s,"receivedPayoutOverride"));
+                            o.setCompletedPayoutOverride(dblOrNull(s,"completedPayoutOverride"));
                             int oid = (int) db.orderDao().insertOrder(o);
                             for (DataSnapshot i : s.child("items").getChildren()) {
                                 OrderItem item = new OrderItem(); item.setOrderId(oid);
+                                item.setPartId(intV(i,"partId"));
                                 item.setPartName(str(i,"partName")); item.setQuantity(intV(i,"quantity"));
                                 item.setPrice(dblV(i,"price")); item.setBuyCost(dblV(i,"buyCost"));
                                 db.orderDao().insertOrderItem(item);
                             }
                         }
+                        // Утечка файлов (аудит): фото не входят в облачный снимок (см. push
+                        // выше — photoPath нигде не пушится), поэтому после полной замены
+                        // parts/orders выше ранее сохранённые файлы гарантированно осиротели.
+                        com.fixlist.utils.PhotoStorageHelper.cleanupOrphans(ctx, java.util.Collections.emptySet());
                         new android.os.Handler(android.os.Looper.getMainLooper()).post(cb::onComplete);
                     } catch (Exception e) {
                         new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> cb.onError(e.getMessage()));
@@ -180,4 +215,22 @@ public class FirebaseDataSync {
     private int intV(DataSnapshot s, String k) { Object v=s.child(k).getValue(); if(v instanceof Long) return ((Long)v).intValue(); return 0; }
     private double dblV(DataSnapshot s, String k) { Object v=s.child(k).getValue(); if(v instanceof Double) return (Double)v; if(v instanceof Long) return ((Long)v).doubleValue(); return 0.0; }
     private long longV(DataSnapshot s, String k) { Object v=s.child(k).getValue(); if(v instanceof Long) return (Long)v; return 0L; }
+    private boolean boolV(DataSnapshot s, String k) { Object v=s.child(k).getValue(); if(v instanceof Boolean) return (Boolean)v; return false; }
+    /** В отличие от dblV — различает "поля нет" (null, авторасчёт) и "поле = 0". */
+    private Double dblOrNull(DataSnapshot s, String k) {
+        DataSnapshot child = s.child(k);
+        if (!child.exists()) return null;
+        Object v = child.getValue();
+        if (v instanceof Double) return (Double) v;
+        if (v instanceof Long) return ((Long) v).doubleValue();
+        return null;
+    }
+    /** В отличие от longV — различает "поля нет" (null, дедлайн не задан) и "поле = 0". */
+    private Long longOrNull(DataSnapshot s, String k) {
+        DataSnapshot child = s.child(k);
+        if (!child.exists()) return null;
+        Object v = child.getValue();
+        if (v instanceof Long) return (Long) v;
+        return null;
+    }
 }

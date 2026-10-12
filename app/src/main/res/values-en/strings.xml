@@ -32,6 +32,8 @@
     <string name="parts_error_invalid_number">Please check numeric fields</string>
     <string name="parts_list_article">SKU: %1$s</string>
     <string name="parts_list_quantity">Qty: %1$d</string>
+    <string name="part_hint_location">Location (warehouse point)</string>
+    <string name="part_location_label">Location: %1$s</string>
     <string name="parts_list_prices">Purchase: %1$.2f / Sale: %2$.2f</string>
 
     <!-- Actions -->
@@ -89,6 +91,47 @@
     <string name="settings_business_type">Business Type</string>
     <string name="settings_employees">Employees</string>
     <string name="settings_payout_rules">Payout rules</string>
+    <string name="settings_order_templates">Order templates</string>
+    <string name="order_templates_count">Templates: %d</string>
+    <string name="order_templates_empty">No templates yet</string>
+    <string name="order_templates_add">Add template</string>
+    <string name="order_template_name_hint">Template name *</string>
+    <string name="order_template_device_hint">Device / type</string>
+    <string name="order_template_description_hint">Problem description</string>
+    <string name="order_template_price_hint">Work price (₽)</string>
+    <string name="order_template_deleted">Template deleted</string>
+    <string name="order_template_error_required">Please enter a template name</string>
+    <string name="order_use_template_button">Create from template</string>
+    <string name="order_template_picker_title">Choose a template</string>
+    <string name="order_template_picker_empty">No saved templates</string>
+    <string name="order_template_applied">Template applied — you can edit before saving</string>
+    <string name="order_add_manual_part_button">+ Add part manually</string>
+    <string name="order_manual_part_dialog_title">Manual part</string>
+    <string name="order_manual_part_name_hint">Name *</string>
+    <string name="order_manual_part_price_hint">Unit price (₽) *</string>
+    <string name="order_manual_part_cost_hint">Unit cost (₽), optional</string>
+    <string name="order_manual_part_quantity_hint">Quantity</string>
+    <string name="order_manual_part_error_required">Please enter a name and price</string>
+    <string name="order_manual_part_note">Not linked to warehouse stock — inventory is unaffected</string>
+    <string name="order_due_at_button">Expected pickup date</string>
+    <string name="order_due_at_set">Expected pickup: %s</string>
+    <string name="order_due_at_not_set">No deadline set</string>
+    <string name="order_due_at_clear">Clear deadline</string>
+    <string name="order_overdue_label">Overdue</string>
+    <string name="order_detail_due_at">Expected pickup: %s</string>
+    <string name="part_stock_movement_title">Stock in / Stock out</string>
+    <string name="part_stock_movement_type_in">Stock in</string>
+    <string name="part_stock_movement_type_out">Stock out</string>
+    <string name="part_stock_movement_qty_hint">Quantity *</string>
+    <string name="part_stock_movement_current">Currently in stock: %d</string>
+    <string name="part_stock_movement_error_required">Please enter a quantity</string>
+    <string name="part_stock_movement_error_not_enough">Not enough in stock to remove (available: %d)</string>
+    <string name="part_stock_movement_hint">Long-press a part for a quick stock in/out</string>
+    <string name="part_stock_movement_done">Stock updated</string>
+    <string name="part_stock_movement_comment_hint">Comment</string>
+    <string name="part_stock_movement_price_hint">Unit purchase price (₽)</string>
+    <string name="part_stock_movement_cost_updated">Cost updated: %.0f ₽ (weighted average)</string>
+    <string name="part_stock_movement_cash_deducted">Deducted from cash: %.0f ₽ (cost)</string>
     <string name="premium_feature_unavailable">Feature unavailable</string>
     <string name="premium_account_required">Account required</string>
     <string name="payout_saved">Payout settings saved</string>
@@ -217,11 +260,13 @@
     <string name="cash_balance">Balance: %.0f ₽</string>
     <string name="cash_paid_total">Paid orders total: %.0f ₽</string>
     <string name="cash_no_operations">No withdrawals yet</string>
-    <string name="cash_operation_line">%1$s — %2$.0f ₽\n%3$s</string>
-    <string name="cash_add_operation">Add withdrawal</string>
+    <string name="cash_operation_line">%1$s — %2$s\n%3$s</string>
+    <string name="cash_add_operation">Add operation</string>
     <string name="cash_amount_hint">Amount</string>
     <string name="cash_description_hint">For what / to whom *</string>
     <string name="cash_description_required">Please specify what for or to whom</string>
+    <string name="cash_type_withdrawal">Withdrawal</string>
+    <string name="cash_type_deposit">Deposit</string>
     <string name="cash_save">Save</string>
     <string name="cash_operation_deleted">Operation deleted</string>
     <string name="no_orders_message">No orders. Tap + to create.</string>
@@ -281,6 +326,9 @@
     <string name="auth_confirm_password">Confirm Password</string>
     <string name="auth_display_name_hint">Business name or nickname</string>
     <string name="auth_display_name_required">Please enter a business name or nickname</string>
+    <string name="auth_consent_checkbox">I accept the personal data processing policy</string>
+    <string name="auth_consent_required">You must accept the personal data processing policy</string>
+    <string name="auth_consent_policy_text">1. Data controller\nProcessing of the data provided at registration is carried out by the owner of the FixList app for the purpose of creating and operating the account.\n\n2. What data is processed\nEmail address, display name (business name or nickname).\n\n3. Purpose of processing\nAccount creation, identification and recovery; cloud sync of data across devices via Firebase.\n\n4. Legal basis\nConsent of the data subject.\n\n5. Retention period\nUntil the account is deleted in the app settings.\n\n6. Disclosure to third parties\nData is shared only with Firebase (Google) infrastructure for storage and sync; it is not shared with third parties for any other purpose.\n\n7. Data subject rights\nData can be changed or deleted, and consent withdrawn, by deleting the account in the app settings.</string>
     <string name="auth_display_name_updated">Name updated</string>
     <string name="auth_edit_display_name_title">Edit name</string>
     <string name="auth_login_button">Sign In</string>
@@ -301,12 +349,42 @@
     <string name="auth_change_button">Change</string>
     <string name="auth_password_changed">Password changed successfully</string>
     <string name="auth_error">Error: %s</string>
+    <string name="auth_error_no_user_data">Failed to retrieve user data</string>
+    <string name="auth_error_no_user_created">Failed to create user</string>
+    <string name="auth_error_invalid_email_format">Invalid email format</string>
+    <string name="auth_error_user_not_found">No user found with this email</string>
+    <string name="auth_error_wrong_password">Incorrect password</string>
+    <string name="auth_error_email_in_use">This email is already registered</string>
+    <string name="auth_error_weak_password">Password must be at least 6 characters</string>
+    <string name="auth_error_network">No internet connection</string>
+    <string name="auth_error_too_many_requests">Too many attempts. Please try again later</string>
+    <string name="auth_error_unknown">Unknown error</string>
     <string name="auth_user">User</string>
 
     <!-- About App -->
     <string name="about_app_title">About App</string>
     <string name="about_app_close">Close</string>
-    <string name="about_app_description">0. 👋 FIRST LAUNCH\n0.1. Choose: register, sign in, or continue without an account (local-only mode without an account, no cloud).\n0.2. Choose your business type: mobile device repair, auto service, laundry, electrical services, plumbing services — this determines the order form fields.\n\n1. 🔧 \"ORDERS\" PAGE\n1.1. 🔍 Search — filters the list in real time by name, phone, device.\n1.2. ↕️ Sort — by status, by date (newest/oldest), by amount (high/low). Without a sort: orders that are both \"Issued\" and \"Paid\" sink to the bottom, the rest by date.\n1.3. ➕ \"Add\" button — opens the order form:\n1.3.1. Client name and phone — optional (you can create a one-off service without a client).\n1.3.2. Device — required, marked *.\n1.3.3. Problem description.\n1.3.4. Work price.\n1.3.5. Order status: New → In Progress → Awaiting Parts → Ready → Issued.\n1.3.6. Payment status: Not Paid / Partial / Paid.\n1.3.7. Who received and who completed it — chosen from the employee list.\n1.3.8. Photo — attach or remove.\n1.3.9. 📦 \"Select from warehouse\" — check the needed items → added to the order, stock deducted automatically.\n1.4. 💰 Cash register — balance above the order list, tap to open the dialog:\n1.4.1. Deposit or withdrawal — the \"what for / to whom\" field is required.\n1.4.2. Deleting an entry is instant.\n1.4.3. 📝 \"History\" button — a log of all deposits and withdrawals.\n1.5. 📊 Statistics — number of orders, total amount, completed, profit, cash balance.\n1.6. 📄 \"Create Report\" button:\n1.6.1. Choose a period: last 24 hours, today, or custom.\n1.6.2. The report includes the order list, payout breakdown, and cash withdrawals.\n1.6.3. The report can be exported.\n1.7. Order card in the list:\n1.7.1. 📞 Tap the client\'s phone number → copy; a separate button → call.\n1.7.2. 💬 \"Ready\" status → \"Remind client\" button → sends an SMS.\n\n2. 📦 \"WAREHOUSE\" PAGE\n2.1. 🔍 Search — by name or article number.\n2.2. ↕️ Sort — newest first, by quantity, by price.\n2.3. ➕ \"Add\" button — name, article number, quantity, buy price, sell price.\n2.3.1. If the name matches an existing item, the app offers to increase the quantity instead of a duplicate.\n2.4. Tap an item → details with ✏️ \"Edit\" and 🗑️ \"Delete\" buttons.\n2.5. 📝 \"History\" button — a log of additions and deletions.\n\n3. 👤 \"CLIENTS\" PAGE\n3.1. 🔍 Search — by name or phone.\n3.2. ↕️ Sort — newest first, by number of repairs.\n3.3. ➕ \"Add\" button — name, phone, email, address, notes.\n3.4. Client card:\n3.4.1. 📞 Tap the phone number → copy; a separate button → call.\n3.4.2. Shows the client\'s total and active order count.\n3.5. 📝 \"History\" button — a log of additions and deletions.\n3.6. When creating an order, start typing a name or number → the phone auto-fills.\n\n4. ⚙️ \"SETTINGS\" PAGE (gear icon at the top)\n4.1. 👤 Account:\n4.1.1. \"Sign In\" / \"Register\" buttons, or \"Sign Out\" / \"Change Password\" if already signed in.\n4.1.2. When registering, set a business name or nickname — replaces the email at the top; tap the name → edit it.\n4.1.3. 👁️ Eye icon in the password field → show/hide the entered text.\n4.1.4. Signing in on another device restores all data and settings automatically.\n4.2. ⚙️ \"Business Type\" — 5 options, affects the order form fields.\n4.3. 👥 \"Employees\" card → \"Add employee\" → name and role (Employee / Manager).\n4.4. 💳 \"Payout Rules\" card:\n4.4.1. Owner\'s, receiver\'s, and executor\'s share — of the service profit (revenue minus parts cost), not the full order amount.\n4.4.2. The toggle next to each field switches between % and ₽ (fixed amount).\n4.4.3. Calculation rules: same person received and completed → whole worker share; different people → each gets their own share; one in ₽ mode, the other in % → the percent is calculated from the remainder after the fixed amount; only the receiver or only the executor is set → gets their configured share.\n4.4.4. \"Show calculation example\" button → a full breakdown of all scenarios for the profit amount you enter.\n4.5. 🎨 \"Appearance\" block — theme (system/light/dark), interface language (Russian/English).\n4.6. ☁️ \"Backup\" block:\n4.6.1. \"Export to JSON\" — saves all data to one file.\n4.6.2. \"Import from JSON\" — loads data from a file.\n4.6.3. \"Cloud Sync\" — saves and restores data automatically, requires an account.\n4.7. 🔒 Premium features — sync, payouts, employees, and reports require an account. Local tracking of orders, clients, and warehouse always works, even without an account.\n4.8. ℹ️ \"About App\" button — this screen.</string>
+    <string name="error_photo_save_failed">Failed to save the photo</string>
+    <string name="order_report_saved">Report saved</string>
+    <string name="order_save_error_detailed">Save error: %s</string>
+    <string name="order_edit_title">Edit</string>
+    <string name="order_delete_confirm_message">Are you sure you want to delete order #%d?</string>
+    <string name="order_deleted">Order deleted</string>
+    <string name="error_generic_save">Save error</string>
+    <string name="error_generic_delete">Delete error</string>
+    <string name="part_delete_confirm_title">Delete this part?</string>
+    <string name="part_delete_confirm_message">Are you sure you want to delete \"%s\"?\n\nThis action cannot be undone.</string>
+    <string name="part_deleted_confirmed">Part deleted</string>
+    <string name="part_sell_price_invalid">Invalid sell price format</string>
+    <string name="phone_copied">Phone number copied</string>
+    <string name="client_delete_confirm_message">Delete client \"%s\"?</string>
+    <string name="client_deleted_confirmed">Client deleted</string>
+    <string name="settings_privacy_policy">Privacy Policy</string>
+    <string name="privacy_policy_title">Privacy Policy</string>
+    <string name="privacy_policy_text">This app helps repair shops and service businesses track orders, clients, inventory and cash.\n\n1. Sign-in uses email and password. We do not ask for any other data at registration.\n\n2. Data you enter yourself (orders, client names and phone numbers, inventory, cash, photos) is stored locally on your device.\n\n3. If sync is enabled, text and numeric data (not photos) is also stored in Firebase (Google) cloud, so it is not lost when you switch devices.\n\n4. We do not show ads, do not use analytics services, and do not share your data with third parties for advertising purposes.\n\n5. You can delete any individual record at any time inside the app. To delete your account and all cloud data, contact the developer.\n\n6. This app is not directed at children.</string>
+    <string name="privacy_policy_full_link">Full policy →</string>
+    <string name="no_browser_found">No app found to open this link</string>
+    <string name="about_app_description">0. \ud83d\udc4b FIRST LAUNCH\n0.1. Choose: sign up, log in, or continue without an account (no account — local-only records, no cloud).\n0.2. Choose your business type: mobile device repair, auto service, laundry, or tailoring — this determines the order form fields.\n\n1. \ud83d\udd27 "ORDERS" SCREEN\n1.1. \ud83d\udd0d Search — filters the list in real time by name, phone, device.\n1.2. \u2195\ufe0f Sort — by status, by date (newest/oldest), by amount (high/low). By default: "Issued" + "Paid" orders sink to the bottom, the rest by date.\n1.3. \u2795 "Add" button — opens the order form:\n1.3.1. Client name and phone — optional (you can create a one-off service with no client).\n1.3.2. \ud83d\udcc4 "Create from template" — fills in device/type, description and work price from a saved template; you can still edit everything afterward.\n1.3.3. Device — required, marked with *.\n1.3.4. Problem description.\n1.3.5. \ud83d\udcf7 Photo — attach several photos, remove each individually; shown uncropped, like in a gallery.\n1.3.6. Work price.\n1.3.7. Order total (manual) — leave empty to calculate automatically (work + parts); enter a number to use it instead, even if you add more parts later (useful when some parts are purchased separately).\n1.3.8. Order status: New \u2192 In progress \u2192 Waiting for parts \u2192 Ready \u2192 Issued.\n1.3.9. Payment status: Unpaid / Partial / Paid.\n1.3.10. Received by and completed by — pick from the employee list.\n1.3.11. \ud83d\udcb0 "Employee payouts" — manually override how much the receiving/completing employee gets for this specific order, instead of the automatic payout rules.\n1.3.12. \ud83d\udd52 "Expected pickup date" — optional deadline; if it passes while the order isn\'t ready yet, the card is highlighted red with an "Overdue" label.\n1.3.13. \ud83d\udce6 "Select from warehouse" — check the items you need \u2192 added to the order; reopening shows already-added items checked.\n1.3.14. "Add part manually" — a part not in your warehouse (e.g. brought by the client): name, price, optional cost and quantity; warehouse stock is not affected.\n1.3.15. Extra client phone numbers and the personal-data consent flag — right in the order form (no need to open the client card separately); auto-filled when picking a client from suggestions or editing an order.\n1.4. \ud83d\udcac "Client notified" checkbox — in the order details window, under the phone number; set automatically when you tap "Remind client", or manually.\n1.5. \ud83d\udcb0 Cash register — balance above the order list, tap to open the dialog:\n1.5.1. Deposit or withdrawal — pick the direction with the toggle, the "for what / to whom" field is required.\n1.5.2. Deleting an operation — instant.\n1.5.3. \ud83d\udcdd "History" button — log of all deposits and withdrawals.\n1.6. \ud83d\udcca Stats — order count, amount, ready, profit, cash.\n1.7. \ud83d\udcc4 "Create report" button:\n1.7.1. Choose a period: last 24 hours, today, or a custom range.\n1.7.2. The report opens with three charts (revenue by day, orders by status, payouts by employee); below them is the order list (with intake date and status-change date), payout breakdown, cash deposits and withdrawals shown separately, plus a full event log for the period (warehouse, clients, cash, order statuses) with the exact time of every change.\n1.7.3. The report can be exported.\n1.8. Order card in the list:\n1.8.1. \ud83d\udcde Tap the client\'s phone number to copy it; a separate button places a call.\n1.8.2. \ud83d\udcac "Ready" status \u2192 "Remind client" button \u2192 sends an SMS.\n\n2. \ud83d\udce6 "WAREHOUSE" SCREEN\n2.1. \ud83d\udd0d Search — by name, article number, or location (storage point).\n2.2. \u2195\ufe0f Sort — by newest, by quantity, by price.\n2.3. \u2795 "Add" button — name, article number, quantity, purchase price, sale price, location (if you have several storage points).\n2.3.1. If the name matches an existing item, it offers to increase the quantity instead of duplicating.\n2.4. Tap an item \u2192 details with \u270f\ufe0f "Edit" and \ud83d\uddd1\ufe0f "Delete" buttons.\n2.5. Long-press an item \u2192 "Stock in / Stock out": enter a quantity delta (not an absolute overwrite), with optional comment and batch purchase price.\n2.5.1. When stocking in with a price entered, the part\'s cost is recalculated as a weighted average between the existing stock and the new batch.\n2.5.2. When stocking out, the cost of the removed quantity is automatically deducted from the cash register — reflected in both the cash history and the report.\n2.6. \ud83d\udcdd "History" button — log of stock-ins, stock-outs, additions and deletions, with exact time and what changed.\n\n3. \ud83d\udc64 "CLIENTS" SCREEN\n3.1. \ud83d\udd0d Search — by name or any of the phone numbers.\n3.2. \u2195\ufe0f Sort — by newest, by number of repairs.\n3.3. \u2795 "Add" button — name, phone (you can add several numbers), email, address, notes, a personal-data processing consent flag.\n3.4. Client card:\n3.4.1. \ud83d\udcde Tap the phone number to copy it; a separate button places a call.\n3.4.2. Shows the client\'s total and active order counts.\n3.5. \ud83d\udcdd "History" button — log of additions and deletions.\n3.6. When creating an order, start typing a name or number \u2014 the phone fills in automatically.\n\n4. \u2699\ufe0f "SETTINGS" SCREEN (gear icon at the top)\n4.1. \ud83d\udc64 Account:\n4.1.1. "Log in" / "Sign up" buttons, or "Log out" / "Change password" once signed in.\n4.1.2. At sign-up you set a business name or nickname — it replaces the email in the header; tap the name (underlined, as an editable field) to change it.\n4.1.3. \ud83d\udc41\ufe0f Eye icon in the password field \u2014 show/hide the entered text.\n4.1.4. Signing in on another device pulls in all data and settings automatically.\n4.1.5. At sign-up you need to confirm consent to personal data processing (a required checkbox — the "Sign up" button stays disabled without it).\n4.2. \u2699\ufe0f "Business type" \u2014 4 options, affects the order form fields.\n4.3. \ud83d\udc65 "Employees" card \u2192 "Add employee" \u2192 name and role (Employee / Manager).\n4.4. \ud83d\udcb3 "Payout settings" card:\n4.4.1. The owner\'s, receiver\'s and executor\'s share is taken from the service\'s profit (revenue minus parts cost), not the full order total.\n4.4.2. The toggle next to each field switches between % \u2194 ₽ (fixed amount) mode.\n4.4.3. Calculation rules: the same person received and completed the order \u2192 they get the whole worker share; different people \u2192 each gets their own share; one is in ₽ mode and the other in % \u2192 the percentage is taken from what\'s left after the fixed amount; only a receiver or only an executor is set \u2192 they get their own share. All of this can be manually overridden per order with the "Employee payouts" button in the order form.\n4.4.4. "Show example calculation" button \u2192 walks through every scenario for an entered profit amount.\n4.5. \ud83d\udcc4 "Order templates" card \u2192 a list of frequently repeated services (name, device/type, description, work price) with add, edit and delete; used via the "Create from template" button in the order form.\n4.6. \ud83c\udfa8 "Appearance" section \u2014 theme (system/light/dark), interface language (Russian/English).\n4.7. \u2601\ufe0f "Backup" section:\n4.7.1. "Export to JSON" \u2014 saves all data into one file (photos are not included).\n4.7.2. "Import from JSON" \u2014 loads data from a file.\n4.7.3. "Cloud sync" \u2014 saves and restores data automatically, requires an account; photos are not sent to the cloud.\n4.8. \ud83d\udd12 Premium features \u2014 sync, payouts, employees and reports require an account. Local tracking of orders, clients and inventory always works, even without an account.\n4.9. \ud83d\udd12 "Privacy Policy" \u2014 below the "About" button; the same screen has a "Full policy →" link to the complete text online.\n4.10. \u2139\ufe0f "About" button \u2014 this screen.</string>
 
     <!-- Part Dialog -->
     <string name="part_photo_label">Part Photo</string>
@@ -323,19 +401,33 @@
 
     <!-- Order Dialog -->
     <string name="order_photo_label">Photo</string>
-    <string name="order_attach_photo">Attach Photo</string>
-    <string name="order_delete_photo">Delete Photo</string>
-    <string name="order_hint_work_price">Work Price (₽)</string>
+    <string name="order_attach_photo">Attach Photo</string>    <string name="order_hint_work_price">Work Price (₽)</string>
     <string name="order_select_from_warehouse">Select from Warehouse</string>
-    <string name="order_parts_search_hint">Search by name or SKU</string>
-    <string name="order_photo_deleted">Photo deleted</string>
+    <string name="order_parts_search_hint">Search by name or SKU</string>    <string name="order_hint_manual_total">Order total (manual)</string>
+    <string name="order_manual_total_note">Leave empty to calculate automatically (work + parts)</string>
+    <string name="order_notified_checkbox">Client notified</string>
+    <string name="order_payroll_button">Employee payouts ▾</string>
+    <string name="order_payroll_dialog_title">Manual payout adjustment</string>
+    <string name="order_payroll_received_label">Received by — %s:</string>
+    <string name="order_payroll_completed_label">Completed by — %s:</string>
+    <string name="order_payroll_save">Save</string>
+    <string name="order_payroll_no_employees">No employees assigned to this order</string>
+    <string name="order_payroll_saved_hint">Changes apply when the order is saved</string>
 
     <!-- Client Dialog -->
     <string name="client_hint_name">Name *</string>
     <string name="client_hint_phone">Phone *</string>
+    <string name="client_hint_extra_phone">Extra phone number</string>
+    <string name="client_add_extra_phone">+ Add number</string>
     <string name="client_hint_address">Address</string>
     <string name="client_hint_notes">Notes</string>
     <string name="client_detail_address">Address: %s</string>
+    <string name="client_detail_extra_phone">Extra phone: %s</string>
+
+    <!-- Client personal data consent -->
+    <string name="client_consent_checkbox">Consent to data processing obtained, including contact by phone/SMS</string>
+    <string name="client_consent_policy_title">Personal Data Processing Policy</string>
+    <string name="client_consent_policy_text">1. Data controller\nThe controller is the owner of the FixList account — a sole proprietor/self-employed person using the app to manage their business\'s orders.\n\n2. What data is processed\nFull name, phone number(s), address, email, order notes.\n\n3. Purpose of processing\nCreating and fulfilling the order, contacting the client by phone and SMS, keeping a history of interactions.\n\n4. Legal basis\nConsent of the data subject.\n\n5. Retention period\nUntil consent is withdrawn or the client record is deleted by the controller.\n\n6. Disclosure to third parties\nData is not shared with third parties, except for the cloud storage infrastructure (Firebase) used to sync the controller\'s data across their own devices.\n\n7. Data subject rights\nAccess, correction, deletion of data and withdrawal of consent — by contacting the controller (a member of staff).</string>
 
     <!-- Shift Report -->
     <string name="shift_report_title">📊 Period Report</string>
@@ -365,6 +457,12 @@
     <string name="order_detail_work_price">Work Cost: %.0f ₽</string>
     <string name="order_detail_parts">Parts:</string>
     <string name="order_detail_no_parts">Parts: not added</string>
+    <string name="order_detail_created_at">Intake date: %s</string>
+    <string name="order_detail_status_changed_at">Status \'%1$s\' since: %2$s</string>
+    <string name="order_detail_notified">Client notified: %s</string>
+    <string name="order_notified_yes">yes</string>
+    <string name="order_notified_no">no</string>
+    <string name="order_detail_total_manual">TOTAL (manual): %.0f ₽</string>
     <string name="order_detail_total">TOTAL: %.0f ₽</string>
     <string name="order_action_edit">Edit</string>
 
@@ -389,6 +487,24 @@
 
     <!-- Common -->
     <string name="order_urgency">Urgency</string>
+
+    <!-- Labels used to pack dynamic order fields (Model:, VIN:, etc.) into a single
+         device/problem string, in the interface language active when the order is saved.
+         Values must exactly match the ru/en variants hardcoded in
+         OrdersFragment.extractValueBilingual(), which reads these fields back
+         regardless of the current interface language. -->
+    <string name="label_order_model">Model:</string>
+    <string name="label_order_plate">Plate:</string>
+    <string name="label_order_mileage">Mileage:</string>
+    <string name="label_order_type">Type:</string>
+    <string name="label_order_qty">Qty:</string>
+    <string name="label_order_fabric">Fabric:</string>
+    <string name="label_order_stain">Stain:</string>
+    <string name="label_order_urgency_colon">Urgency:</string>
+    <string name="label_order_size">Size:</string>
+    <string name="label_order_service">Service:</string>
+    <string name="label_order_material">Material:</string>
+    <string name="label_order_description">Description:</string>
 
     <!-- Order Statuses -->
     <string name="status_new">New</string>
@@ -439,6 +555,29 @@
     <string name="shift_report_owner_share">Owner share: %s</string>
     <string name="shift_report_withdrawals_title">Cash withdrawals:</string>
     <string name="shift_report_no_withdrawals">No withdrawals</string>
-    <string name="shift_report_withdrawal_line">• %1$s - %2$s</string>
+    <string name="shift_report_withdrawal_line">• %1$s: %2$s - %3$s</string>
     <string name="shift_report_withdrawals_total">Total withdrawn: %s</string>
+    <string name="shift_report_deposits_title">Cash deposits:</string>
+    <string name="shift_report_no_deposits">No deposits</string>
+    <string name="shift_report_deposits_total">Total deposited: %s</string>
+    <string name="shift_report_order_created">   Intake date: %s</string>
+    <string name="shift_report_order_status_changed">   Status: %1$s (since %2$s)</string>
+    <string name="shift_report_events_title">\nEvent log for the period:</string>
+    <string name="shift_report_no_events">No events recorded</string>
+    <string name="shift_report_event_line">• %1$s — %2$s</string>
+    <string name="shift_report_event_category_part">Warehouse</string>
+    <string name="shift_report_event_category_client">Client</string>
+    <string name="shift_report_event_category_cash">Cash</string>
+    <string name="shift_report_event_category_order">Order</string>
+    <string name="shift_report_event_action_add">added</string>
+    <string name="shift_report_event_action_edit">edited</string>
+    <string name="shift_report_event_action_delete">deleted</string>
+    <string name="shift_report_event_action_status_change">status change</string>
+
+    <!-- Period report charts -->
+    <string name="shift_report_chart_revenue_title">📈 Revenue by day</string>
+    <string name="shift_report_chart_status_title">📊 Orders by status</string>
+    <string name="shift_report_chart_payouts_title">💵 Payouts by employee</string>
+    <string name="shift_report_chart_no_data">No data for this period</string>
+    <string name="chart_owner_label">Owner</string>
 </resources>

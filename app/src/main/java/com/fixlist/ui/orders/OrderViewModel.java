@@ -130,6 +130,9 @@ public class OrderViewModel extends ViewModel {
             try {
                 item.setOrderId(orderId);
                 orderDao.insertOrderItem(item);
+                // «Трогаем» updatedAt — иначе список заказов не увидит новую позицию мгновенно
+                // (см. комментарий к OrderDao.touchUpdatedAt).
+                orderDao.touchUpdatedAt(orderId, System.currentTimeMillis());
                 mainHandler.post(onSuccess);
             } catch (Exception e) {
                 mainHandler.post(onError);
@@ -144,17 +147,10 @@ public class OrderViewModel extends ViewModel {
     public void addPartsToOrder(int orderId, List<OrderItem> items, Runnable onSuccess, Runnable onError) {
         diskIo.execute(() -> {
             try {
-                // ✅ СНАЧАЛА удаляем старые позиции
-                orderDao.deleteOrderItemsById(orderId);
-
-                // ✅ ПОТОМ добавляем новые
-                if (items != null && !items.isEmpty()) {
-                    for (OrderItem item : items) {
-                        item.setOrderId(orderId);
-                        item.setId(0);  // ✅ Сбрасываем ID, чтобы Room создал новую запись
-                        orderDao.insertOrderItem(item);
-                    }
-                }
+                // ✅ Одна транзакция: удаляет старые позиции, добавляет новые и «трогает»
+                // updatedAt заказа — это гарантирует мгновенное обновление суммы в списке
+                // (см. комментарий к OrderDao.touchUpdatedAt).
+                orderDao.replaceOrderItems(orderId, items);
                 mainHandler.post(onSuccess);
             } catch (Exception e) {
                 mainHandler.post(onError);

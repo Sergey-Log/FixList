@@ -9,6 +9,7 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.LinearLayout;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -54,6 +55,9 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
     // ✅ Для работы с фото
     private androidx.activity.result.ActivityResultLauncher<String> photoPickerLauncher;
     private String pendingPartPhotoPath;
+    // Фото, с которым запчасть была открыта на редактирование — см. аналогичный
+    // комментарий в OrdersFragment.originalPhotoPathAtDialogOpen.
+    private String originalPartPhotoPathAtDialogOpen;
     private ImageView currentPartPhotoView;
     private MaterialButton currentBtnRemovePhoto;
 
@@ -75,8 +79,13 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
                     String localPath = com.fixlist.utils.PhotoStorageHelper
                             .copyToLocalStorage(requireContext(), uri);
                     if (localPath == null) {
-                        Toast.makeText(requireContext(), "Не удалось сохранить фото", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(requireContext(), R.string.error_photo_save_failed, Toast.LENGTH_SHORT).show();
                         return;
+                    }
+                    // Временная копия этой же сессии, ещё не сохранённая в запчасть, —
+                    // больше не нужна никому, удаляем сразу.
+                    if (pendingPartPhotoPath != null && !pendingPartPhotoPath.equals(originalPartPhotoPathAtDialogOpen)) {
+                        com.fixlist.utils.PhotoStorageHelper.delete(pendingPartPhotoPath);
                     }
                     pendingPartPhotoPath = localPath;
                     if (currentPartPhotoView != null) {
@@ -108,7 +117,7 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
     }
 
     private void setupRecyclerView() {
-        adapter = new PartsAdapter(this::showPartDetails, null);
+        adapter = new PartsAdapter(this::showPartDetails, this::showStockMovementDialog);
         recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
         recyclerView.setAdapter(adapter);
     }
@@ -215,6 +224,7 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
         }
         details.append(getString(R.string.part_detail_sell_price,
                 String.format("%.0f ₽", part.getSellPrice())));
+        details.append("\n\n").append(getString(R.string.part_stock_movement_hint));
 
         new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.part_detail_title)
@@ -241,6 +251,7 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
         EditText editTextBuyPrice = form.findViewById(R.id.edit_text_buy_price);
         // ✅ НОВОЕ: поле цены продажи
         EditText editTextSellPrice = form.findViewById(R.id.edit_text_sell_price);
+        EditText editTextLocation = form.findViewById(R.id.edit_text_location);
 
         // ✅ Элементы фото
         ImageView imagePartPhoto = form.findViewById(R.id.image_part_photo);
@@ -251,12 +262,16 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
         currentPartPhotoView = imagePartPhoto;
         currentBtnRemovePhoto = btnRemovePhoto;
         pendingPartPhotoPath = null;
+        originalPartPhotoPathAtDialogOpen = null;
 
         // ✅ Кнопка прикрепления фото
         btnAttachPhoto.setOnClickListener(v -> photoPickerLauncher.launch("image/*"));
 
         // ✅ Кнопка удаления фото
         btnRemovePhoto.setOnClickListener(v -> {
+            if (pendingPartPhotoPath != null && !pendingPartPhotoPath.equals(originalPartPhotoPathAtDialogOpen)) {
+                com.fixlist.utils.PhotoStorageHelper.delete(pendingPartPhotoPath);
+            }
             pendingPartPhotoPath = null;
             imagePartPhoto.setImageURI(null);
             imagePartPhoto.setVisibility(View.GONE);
@@ -274,12 +289,14 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
             editTextBuyPrice.setText(existingPart.getBuyPrice() > 0 ? String.valueOf(existingPart.getBuyPrice()) : "");
             // ✅ Загружаем цену продажи
             editTextSellPrice.setText(existingPart.getSellPrice() > 0 ? String.valueOf(existingPart.getSellPrice()) : "");
+            editTextLocation.setText(existingPart.getLocation() != null ? existingPart.getLocation() : "");
 
             // ✅ Загружаем существующее фото
             if (existingPart.getPhotoPath() != null && !existingPart.getPhotoPath().isEmpty()) {
                 File file = new File(existingPart.getPhotoPath());
                 if (file.exists()) {
                     pendingPartPhotoPath = existingPart.getPhotoPath();
+                    originalPartPhotoPathAtDialogOpen = existingPart.getPhotoPath();
                     try {
                         android.graphics.Bitmap bitmap = android.graphics.BitmapFactory
                                 .decodeFile(file.getAbsolutePath());
@@ -311,13 +328,22 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
             part.setPhotoPath(pendingPartPhotoPath);
 
             if (isEdit) {
+                int oldQuantity = originalPart.getQuantity();
+                String oldLocation = originalPart.getLocation();
+                String oldPhotoPath = originalPart.getPhotoPath();
                 viewModel.updatePartAsync(part,
                         () -> {
-                            HistoryLogger.logPartEdited(requireContext(), part.getName());
+                            // Утечка файлов (аудит, пункт 3): удаляем старое фото, если
+                            // оно сменилось или было убрано.
+                            if (oldPhotoPath != null && !oldPhotoPath.equals(part.getPhotoPath())) {
+                                com.fixlist.utils.PhotoStorageHelper.delete(oldPhotoPath);
+                            }
+                            HistoryLogger.logPartEdited(requireContext(),
+                                    describePartChange(part, oldQuantity, oldLocation));
                             dialog.dismiss();
                         },
                         () -> Toast.makeText(requireContext(),
-                                "Ошибка сохранения", Toast.LENGTH_SHORT).show());
+                                getString(R.string.error_generic_save), Toast.LENGTH_SHORT).show());
             } else {
                 Part duplicate = findDuplicatePart(part.getName());
                 if (duplicate != null) {
@@ -403,7 +429,7 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
                     dialog.dismiss();
                 },
                 () -> Toast.makeText(requireContext(),
-                        "Ошибка сохранения", Toast.LENGTH_SHORT).show());
+                        getString(R.string.error_generic_save), Toast.LENGTH_SHORT).show());
     }
 
     /** Спрашивает пользователя, что делать с найденным дублем: увеличить кол-во или добавить отдельно. */
@@ -413,14 +439,16 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
                 .setTitle(R.string.parts_duplicate_title)
                 .setMessage(message)
                 .setPositiveButton(R.string.parts_duplicate_increase, (d, which) -> {
-                    existing.setQuantity(existing.getQuantity() + newPart.getQuantity());
+                    int oldQuantity = existing.getQuantity();
+                    existing.setQuantity(oldQuantity + newPart.getQuantity());
                     viewModel.updatePartAsync(existing,
                             () -> {
-                                HistoryLogger.logPartEdited(requireContext(), existing.getName());
+                                HistoryLogger.logPartEdited(requireContext(),
+                                        describePartChange(existing, oldQuantity, existing.getLocation()));
                                 formDialog.dismiss();
                             },
                             () -> Toast.makeText(requireContext(),
-                                    "Ошибка сохранения", Toast.LENGTH_SHORT).show());
+                                    getString(R.string.error_generic_save), Toast.LENGTH_SHORT).show());
                 })
                 .setNegativeButton(R.string.parts_duplicate_add_new, (d, which) -> insertNewPart(newPart, formDialog))
                 .setNeutralButton(R.string.action_cancel, (d, which) -> d.dismiss())
@@ -429,18 +457,21 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
 
     private void showDeleteConfirmation(@NonNull Part part) {
         new AlertDialog.Builder(requireContext())
-                .setTitle("Удалить запчасть?")
-                .setMessage("Вы уверены что хотите удалить \"" + part.getName() + "\"?\n\nЭто действие нельзя отменить.")
-                .setPositiveButton("Удалить", (d, which) ->
+                .setTitle(R.string.part_delete_confirm_title)
+                .setMessage(getString(R.string.part_delete_confirm_message, part.getName()))
+                .setPositiveButton(R.string.action_delete, (d, which) ->
                         viewModel.deletePartAsync(part,
                                 () -> {
+                                    // Утечка файлов (аудит, пункт 3): удаляем фото
+                                    // удалённой запчасти с диска.
+                                    com.fixlist.utils.PhotoStorageHelper.delete(part.getPhotoPath());
                                     HistoryLogger.logPartDeleted(requireContext(), part.getName());
                                     Toast.makeText(requireContext(),
-                                            "Запчасть удалена", Toast.LENGTH_SHORT).show();
+                                            getString(R.string.part_deleted_confirmed), Toast.LENGTH_SHORT).show();
                                 },
                                 () -> Toast.makeText(requireContext(),
-                                        "Ошибка удаления", Toast.LENGTH_SHORT).show()))
-                .setNegativeButton("Отмена", (d, which) -> d.dismiss())
+                                        getString(R.string.error_generic_delete), Toast.LENGTH_SHORT).show()))
+                .setNegativeButton(R.string.action_cancel, (d, which) -> d.dismiss())
                 .show();
     }
 
@@ -479,7 +510,7 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
                     return false;
                 }
             } catch (NumberFormatException e) {
-                Toast.makeText(requireContext(), "Неверный формат цены продажи", Toast.LENGTH_SHORT).show();
+                Toast.makeText(requireContext(), R.string.part_sell_price_invalid, Toast.LENGTH_SHORT).show();
                 editSellPrice.requestFocus();
                 return false;
             }
@@ -497,10 +528,194 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
         part.setBuyPrice(parseDouble(form, R.id.edit_text_buy_price));
         // ✅ Сохраняем цену продажи
         part.setSellPrice(parseDouble(form, R.id.edit_text_sell_price));
+        EditText editLocation = form.findViewById(R.id.edit_text_location);
+        part.setLocation(getTrimmedText(editLocation));
         return part;
     }
 
+    /**
+     * Пункт 7: унифицированные складские операции «Поступление»/«Списание» —
+     * ввод дельты вместо перезаписи абсолютного количества. Доступно по долгому
+     * нажатию на карточку запчасти (см. {@link #showPartDetails} — там есть подсказка).
+     */
+    private void showStockMovementDialog(@NonNull Part part) {
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        LinearLayout form = new LinearLayout(requireContext());
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(pad, pad / 2, pad, 0);
+
+        TextView textCurrent = new TextView(requireContext());
+        textCurrent.setText(getString(R.string.part_stock_movement_current, part.getQuantity()));
+        form.addView(textCurrent);
+
+        android.widget.RadioGroup radioGroup = new android.widget.RadioGroup(requireContext());
+        radioGroup.setOrientation(android.widget.RadioGroup.HORIZONTAL);
+        android.widget.RadioButton radioIn = new android.widget.RadioButton(requireContext());
+        radioIn.setId(View.generateViewId());
+        radioIn.setText(R.string.part_stock_movement_type_in);
+        radioIn.setChecked(true);
+        android.widget.RadioButton radioOut = new android.widget.RadioButton(requireContext());
+        radioOut.setId(View.generateViewId());
+        radioOut.setText(R.string.part_stock_movement_type_out);
+        radioGroup.addView(radioIn);
+        radioGroup.addView(radioOut);
+        LinearLayout.LayoutParams radioParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        radioParams.topMargin = pad / 2;
+        radioGroup.setLayoutParams(radioParams);
+        form.addView(radioGroup);
+
+        EditText editQuantity = new EditText(requireContext());
+        editQuantity.setHint(R.string.part_stock_movement_qty_hint);
+        editQuantity.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        form.addView(editQuantity);
+
+        // Цена закупки за единицу — актуальна только для "Поступления", для пересчёта
+        // средней себестоимости запчасти.
+        EditText editPrice = new EditText(requireContext());
+        editPrice.setHint(R.string.part_stock_movement_price_hint);
+        editPrice.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        form.addView(editPrice);
+
+        EditText editComment = new EditText(requireContext());
+        editComment.setHint(R.string.part_stock_movement_comment_hint);
+        form.addView(editComment);
+
+        radioGroup.setOnCheckedChangeListener((group, checkedId) ->
+                editPrice.setVisibility(radioIn.isChecked() ? View.VISIBLE : View.GONE));
+
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.part_stock_movement_title)
+                .setView(form)
+                .setPositiveButton(R.string.action_save, (d, which) -> {
+                    String qtyText = getTrimmedText(editQuantity);
+
+                    // ✅ FIX 1: Используем временную переменную для парсинга,
+                    // чтобы полностью избежать конфликтов компилятора с final в try-catch.
+                    int parsedDelta;
+                    try {
+                        parsedDelta = Integer.parseInt(qtyText);
+                    } catch (NumberFormatException e) {
+                        parsedDelta = 0;
+                    }
+                    final int delta = parsedDelta; // Теперь delta гарантированно final и присвоена ровно 1 раз
+
+                    if (delta <= 0) {
+                        Toast.makeText(requireContext(), R.string.part_stock_movement_error_required, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+
+                    boolean isStockIn = radioIn.isChecked();
+                    int oldQuantity = part.getQuantity();
+                    int newQuantity = isStockIn ? oldQuantity + delta : oldQuantity - delta;
+
+                    if (newQuantity < 0) {
+                        Toast.makeText(requireContext(),
+                                getString(R.string.part_stock_movement_error_not_enough, oldQuantity),
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+
+                    String comment = getTrimmedText(editComment);
+
+                    // ✅ FIX 2: oldBuyPrice объявляем как final сразу при инициализации
+                    final double oldBuyPrice = part.getBuyPrice();
+                    part.setQuantity(newQuantity);
+
+                    // Пересчёт средней себестоимости при поступлении с указанной ценой:
+                    boolean costChanged = false;
+                    double newAvgCost = oldBuyPrice;
+                    if (isStockIn) {
+                        String priceText = getTrimmedText(editPrice);
+                        if (!priceText.isEmpty()) {
+                            double incomingPrice;
+                            try {
+                                incomingPrice = Double.parseDouble(priceText.replace(",", "."));
+                            } catch (NumberFormatException e) {
+                                incomingPrice = -1;
+                            }
+                            if (incomingPrice >= 0 && newQuantity > 0) {
+                                newAvgCost = (oldBuyPrice * oldQuantity + incomingPrice * delta) / newQuantity;
+                                if (Math.abs(newAvgCost - oldBuyPrice) > 0.005) {
+                                    part.setBuyPrice(newAvgCost);
+                                    costChanged = true;
+                                }
+                            }
+                        }
+                    }
+
+                    final double finalNewAvgCost = newAvgCost;
+                    final boolean finalCostChanged = costChanged;
+
+                    String movementLabel = isStockIn
+                            ? getString(R.string.part_stock_movement_type_in)
+                            : getString(R.string.part_stock_movement_type_out);
+                    String movementDescription = movementLabel + ": " + describePartChange(part, oldQuantity, part.getLocation())
+                            + (comment.isEmpty() ? "" : " — " + comment);
+
+                    viewModel.updatePartAsync(part,
+                            () -> {
+                                HistoryLogger.logPartEdited(requireContext(), movementDescription);
+
+                                StringBuilder message = new StringBuilder(getString(R.string.part_stock_movement_done));
+                                if (finalCostChanged) {
+                                    message.append("\n").append(getString(R.string.part_stock_movement_cost_updated, finalNewAvgCost));
+                                }
+
+                                // ✅ FIX 3: delta и oldBuyPrice теперь 100% final, лямбда работает без ошибок
+                                if (!isStockIn && oldBuyPrice > 0) {
+                                    double cashAmount = oldBuyPrice * delta;
+
+                                    String cashDescription = getString(R.string.part_stock_movement_type_out)
+                                            + ": " + part.getName()
+                                            + (comment.isEmpty() ? "" : " — " + comment);
+
+                                    com.fixlist.data.database.entity.CashOperation cashOp =
+                                            new com.fixlist.data.database.entity.CashOperation(
+                                                    cashAmount, cashDescription,
+                                                    com.fixlist.data.database.entity.CashOperation.TYPE_WITHDRAWAL);
+
+                                    new Thread(() -> AppDatabase.getInstance(requireContext())
+                                            .cashOperationDao().insert(cashOp)).start();
+
+                                    HistoryLogger.logCashAdded(requireContext(),
+                                            "\u2212" + String.format(java.util.Locale.getDefault(), "%.0f ₽", cashAmount)
+                                                    + " — " + cashDescription);
+
+                                    message.append("\n").append(getString(R.string.part_stock_movement_cash_deducted, cashAmount));
+                                }
+
+                                Toast.makeText(requireContext(), message.toString(), Toast.LENGTH_LONG).show();
+                            },
+                            () -> Toast.makeText(requireContext(), getString(R.string.error_generic_save), Toast.LENGTH_SHORT).show());
+                })
+                .setNegativeButton(R.string.action_cancel, null)
+                .show();
+    }
+
     @NonNull
+    /**
+     * Формирует читаемое описание изменений запчасти для истории склада (пункт 12):
+     * фиксирует изменение количества (приход/списание) и местоположения, чтобы в отчётах
+     * было видно не только факт правки, но и что именно изменилось.
+     */
+    private String describePartChange(Part part, int oldQuantity, String oldLocation) {
+        StringBuilder sb = new StringBuilder(part.getName());
+        int newQuantity = part.getQuantity();
+        if (newQuantity != oldQuantity) {
+            sb.append(" (").append(oldQuantity).append(" \u2192 ").append(newQuantity).append(" шт.)");
+        }
+        String newLocation = part.getLocation();
+        boolean locationChanged = !java.util.Objects.equals(
+                oldLocation == null ? "" : oldLocation.trim(),
+                newLocation == null ? "" : newLocation.trim());
+        if (locationChanged && newLocation != null && !newLocation.trim().isEmpty()) {
+            sb.append(", точка: ").append(newLocation.trim());
+        }
+        return sb.toString();
+    }
+
     private static String getTrimmedText(@NonNull EditText editText) {
         CharSequence s = editText.getText();
         return s != null ? s.toString().trim() : "";

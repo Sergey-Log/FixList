@@ -39,6 +39,7 @@ import com.google.android.material.button.MaterialButton;
 import com.google.firebase.auth.FirebaseUser;
 
 import java.util.List;
+import java.util.Locale;
 
 public class SettingsActivity extends AppCompatActivity {
 
@@ -207,7 +208,7 @@ public class SettingsActivity extends AppCompatActivity {
                         Toast.makeText(this, R.string.auth_display_name_required, Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    authHelper.updateDisplayName(name, () -> {
+                    authHelper.updateDisplayName(this, name, () -> {
                         Toast.makeText(this, R.string.auth_display_name_updated, Toast.LENGTH_SHORT).show();
                         updateAuthUI();
                     }, new FirebaseAuthHelper.AuthCallback() {
@@ -250,7 +251,7 @@ public class SettingsActivity extends AppCompatActivity {
                         return;
                     }
 
-                    authHelper.login(email, password, new FirebaseAuthHelper.AuthCallback() {
+                    authHelper.login(this, email, password, new FirebaseAuthHelper.AuthCallback() {
                         @Override
                         public void onSuccess(@NonNull FirebaseUser user) {
                             Toast.makeText(SettingsActivity.this,
@@ -309,10 +310,10 @@ public class SettingsActivity extends AppCompatActivity {
                         return;
                     }
 
-                    authHelper.register(email, password, new FirebaseAuthHelper.AuthCallback() {
+                    authHelper.register(this, email, password, new FirebaseAuthHelper.AuthCallback() {
                         @Override
                         public void onSuccess(@NonNull FirebaseUser user) {
-                            authHelper.updateDisplayName(displayName, () -> {
+                            authHelper.updateDisplayName(SettingsActivity.this, displayName, () -> {
                                 Toast.makeText(SettingsActivity.this,
                                         R.string.auth_register_success, Toast.LENGTH_SHORT).show();
                                 updateAuthUI();
@@ -1087,12 +1088,28 @@ public class SettingsActivity extends AppCompatActivity {
      * смену языка, и колбэк начал бы срабатывать по несколько раз подряд.
      */
     private LiveData<List<Employee>> employeesLiveData;
+    private LiveData<List<com.fixlist.data.database.entity.OrderTemplate>> orderTemplatesLiveData;
 
     private void setupEmployees() {
         View btnEmployees = findViewById(R.id.btn_employees);
         btnEmployees.setOnClickListener(v -> showEmployeesDialog());
         textPayoutLastChange = findViewById(R.id.text_payout_last_change);
         updatePayoutLastChangeLabel();
+
+        // Пункт 1/4: шаблоны заказов — счётчик обновляется живьём через LiveData,
+        // с той же защитой от повторной подписки при пересборке экрана (bindScreen()),
+        // что и у employeesLiveData чуть ниже. Раньше счётчик читался одноразовым
+        // Thread-запросом, который к тому же гонялся с сохранением нового шаблона
+        // (могла прочитаться версия ДО вставки) — отсюда и "Шаблонов: 0" сразу после
+        // добавления, пока не перезайдёшь в Настройки.
+        View btnOrderTemplates = findViewById(R.id.btn_order_templates);
+        btnOrderTemplates.setOnClickListener(v -> showOrderTemplatesDialog());
+        if (orderTemplatesLiveData == null) {
+            orderTemplatesLiveData = AppDatabase.getInstance(this).orderTemplateDao().getAll();
+            orderTemplatesLiveData.observe(this, this::updateOrderTemplatesStatusLabel);
+        } else {
+            updateOrderTemplatesStatusLabel(orderTemplatesLiveData.getValue());
+        }
 
         if (employeesLiveData == null) {
             employeesLiveData = AppDatabase.getInstance(this).employeeDao().getAll();
@@ -1268,6 +1285,208 @@ public class SettingsActivity extends AppCompatActivity {
         dialog.show();
     }
 
+    // ============================================================
+    // Пункт 1: шаблоны заказов (частые услуги)
+    // ============================================================
+
+    /** Живое обновление счётчика шаблонов на карточке настроек через LiveData. */
+    private void updateOrderTemplatesStatusLabel(List<com.fixlist.data.database.entity.OrderTemplate> templates) {
+        TextView textStatus = findViewById(R.id.text_order_templates_status);
+        if (textStatus == null) return;
+        int count = templates != null ? templates.size() : 0;
+        textStatus.setText(getString(R.string.order_templates_count, count));
+    }
+
+    private void showOrderTemplatesDialog() {
+        LiveData<List<com.fixlist.data.database.entity.OrderTemplate>> liveData =
+                AppDatabase.getInstance(this).orderTemplateDao().getAll();
+        liveData.observe(this, new Observer<List<com.fixlist.data.database.entity.OrderTemplate>>() {
+            @Override
+            public void onChanged(List<com.fixlist.data.database.entity.OrderTemplate> templates) {
+                liveData.removeObserver(this);
+                renderOrderTemplatesDialog(templates);
+            }
+        });
+    }
+
+    private void renderOrderTemplatesDialog(List<com.fixlist.data.database.entity.OrderTemplate> templates) {
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(pad, pad / 2, pad, 0);
+
+        LinearLayout templatesList = new LinearLayout(this);
+        templatesList.setOrientation(LinearLayout.VERTICAL);
+        root.addView(templatesList);
+
+        TextView empty = new TextView(this);
+        empty.setText(R.string.order_templates_empty);
+        empty.setVisibility(templates == null || templates.isEmpty() ? View.VISIBLE : View.GONE);
+        root.addView(empty);
+
+        if (templates != null) {
+            for (com.fixlist.data.database.entity.OrderTemplate template : templates) {
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                row.setPadding(0, pad / 4, 0, pad / 4);
+                row.setClickable(true);
+                row.setFocusable(true);
+                row.setForeground(getDrawableFromAttr(android.R.attr.selectableItemBackground));
+
+                LinearLayout nameColumn = new LinearLayout(this);
+                nameColumn.setOrientation(LinearLayout.VERTICAL);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+                nameColumn.setLayoutParams(lp);
+
+                TextView nameView = new TextView(this);
+                nameView.setText(template.getName());
+                nameColumn.addView(nameView);
+
+                TextView detailsView = new TextView(this);
+                String details = (template.getDeviceType() != null && !template.getDeviceType().trim().isEmpty()
+                        ? template.getDeviceType().trim() + " · " : "")
+                        + String.format(Locale.getDefault(), "%.0f ₽", template.getWorkPrice());
+                detailsView.setText(details);
+                detailsView.setTextSize(12);
+                detailsView.setTextColor(androidx.core.content.ContextCompat.getColor(this, android.R.color.darker_gray));
+                nameColumn.addView(detailsView);
+
+                row.addView(nameColumn);
+
+                // Тап по строке — редактирование шаблона
+                row.setOnClickListener(v -> showAddOrderTemplateDialog(template));
+
+                android.widget.ImageView btnDelete = new android.widget.ImageView(this);
+                btnDelete.setImageResource(android.R.drawable.ic_menu_delete);
+                btnDelete.setOnClickListener(v -> {
+                    templatesList.removeView(row);
+                    empty.setVisibility(templatesList.getChildCount() == 0 ? View.VISIBLE : View.GONE);
+                    new Thread(() -> AppDatabase.getInstance(this).orderTemplateDao().delete(template)).start();
+                    // Счётчик на карточке настроек обновится сам через orderTemplatesLiveData.
+                    Toast.makeText(this, R.string.order_template_deleted, Toast.LENGTH_SHORT).show();
+                });
+                row.addView(btnDelete);
+
+                templatesList.addView(row);
+            }
+        }
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(root);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(scroll)
+                .setPositiveButton(R.string.order_templates_add, (d, which) -> showAddOrderTemplateDialog(null))
+                .create();
+        dialog.setCustomTitle(createDialogTitleWithClose(getString(R.string.settings_order_templates), dialog));
+        dialog.show();
+    }
+
+    private android.graphics.drawable.Drawable getDrawableFromAttr(int attr) {
+        android.util.TypedValue outValue = new android.util.TypedValue();
+        getTheme().resolveAttribute(attr, outValue, true);
+        return androidx.core.content.ContextCompat.getDrawable(this, outValue.resourceId);
+    }
+
+    private void showAddOrderTemplateDialog(@Nullable com.fixlist.data.database.entity.OrderTemplate existing) {
+        boolean isEdit = existing != null;
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(pad, pad / 2, pad, 0);
+
+        EditText editName = new EditText(this);
+        editName.setHint(R.string.order_template_name_hint);
+        if (isEdit) editName.setText(existing.getName());
+        form.addView(editName);
+
+        EditText editDevice = new EditText(this);
+        editDevice.setHint(R.string.order_template_device_hint);
+        if (isEdit) editDevice.setText(existing.getDeviceType());
+        form.addView(editDevice);
+
+        EditText editDescription = new EditText(this);
+        editDescription.setHint(R.string.order_template_description_hint);
+        if (isEdit) editDescription.setText(existing.getDescription());
+        form.addView(editDescription);
+
+        EditText editPrice = new EditText(this);
+        editPrice.setHint(R.string.order_template_price_hint);
+        editPrice.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        if (isEdit && existing.getWorkPrice() > 0) {
+            editPrice.setText(formatAmountForInput(existing.getWorkPrice()));
+        }
+        form.addView(editPrice);
+
+        com.google.android.material.button.MaterialButton btnSave =
+                new com.google.android.material.button.MaterialButton(this);
+        btnSave.setText(R.string.cash_save);
+        btnSave.setAllCaps(false);
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        saveParams.gravity = android.view.Gravity.END;
+        saveParams.topMargin = pad;
+        btnSave.setLayoutParams(saveParams);
+        form.addView(btnSave);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(form)
+                .create();
+        dialog.setCustomTitle(createDialogTitleWithClose(
+                getString(isEdit ? R.string.action_edit : R.string.order_templates_add), dialog,
+                this::showOrderTemplatesDialog));
+
+        btnSave.setOnClickListener(v -> {
+            String name = editName.getText().toString().trim();
+            if (name.isEmpty()) {
+                Toast.makeText(this, R.string.order_template_error_required, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String device = editDevice.getText().toString().trim();
+            String description = editDescription.getText().toString().trim();
+            double price = 0;
+            String priceText = editPrice.getText().toString().trim();
+            if (!priceText.isEmpty()) {
+                try { price = Double.parseDouble(priceText.replace(",", ".")); } catch (NumberFormatException ignored) {}
+            }
+            double finalPrice = price;
+
+            // Баг (гонка состояний): раньше запись в БД запускалась в отдельном потоке
+            // "и забывалась", а диалог сразу переоткрывался — из-за этого можно было
+            // увидеть старые данные (например, "Шаблонов: 0" сразу после добавления).
+            // Теперь переоткрываем список только ПОСЛЕ подтверждённого завершения записи.
+            new Thread(() -> {
+                if (isEdit) {
+                    existing.setName(name);
+                    existing.setDeviceType(device);
+                    existing.setDescription(description);
+                    existing.setWorkPrice(finalPrice);
+                    AppDatabase.getInstance(this).orderTemplateDao().update(existing);
+                } else {
+                    AppDatabase.getInstance(this).orderTemplateDao()
+                            .insert(new com.fixlist.data.database.entity.OrderTemplate(name, device, description, finalPrice));
+                }
+                runOnUiThread(() -> {
+                    dialog.dismiss();
+                    showOrderTemplatesDialog();
+                });
+            }).start();
+        });
+
+        dialog.show();
+    }
+
+    /** Форматирует сумму для предзаполнения поля ввода: без ".0" для целых чисел. */
+    private static String formatAmountForInput(double amount) {
+        if (amount == Math.rint(amount)) {
+            return String.valueOf((long) amount);
+        }
+        return String.valueOf(amount);
+    }
+
     private void setupAbout() {
         View layoutGithub = findViewById(R.id.layout_github);
         layoutGithub.setOnClickListener(v -> {
@@ -1294,6 +1513,46 @@ public class SettingsActivity extends AppCompatActivity {
                     .setPositiveButton(R.string.about_app_close, null)
                     .show();
         });
+
+        // Пункт 5: политика конфиденциальности — та же кнопка, что "О приложении"
+        MaterialButton btnPrivacyPolicy = findViewById(R.id.btn_privacy_policy);
+        btnPrivacyPolicy.setOnClickListener(v -> {
+            android.widget.ScrollView sv = new android.widget.ScrollView(this);
+            android.widget.TextView tv = new android.widget.TextView(this);
+
+            tv.setText(getString(R.string.privacy_policy_text));
+
+            tv.setTextSize(13);
+            tv.setPadding(48, 32, 48, 32);
+            tv.setLineSpacing(4, 1);
+            sv.addView(tv);
+
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.privacy_policy_title)
+                    .setView(sv)
+                    .setPositiveButton(R.string.about_app_close, null)
+                    .setNeutralButton(R.string.privacy_policy_full_link, (d, w) -> openFullPrivacyPolicy())
+                    .show();
+        });
+    }
+
+    /**
+     * Требование Google Play — публичная страница политики конфиденциальности
+     * в интернете (не текст внутри приложения). Открывается в браузере.
+     *
+     * TODO(Sergey): замени URL на реальный адрес после публикации
+     * privacy-policy.html (например, через GitHub Pages репозитория FixList —
+     * тогда ссылка будет вида https://sergey-log.github.io/FixList/privacy-policy.html).
+     */
+    private static final String PRIVACY_POLICY_URL = "https://sergey-log.github.io/FixList/privacy-policy.html";
+
+    private void openFullPrivacyPolicy() {
+        try {
+            startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse(PRIVACY_POLICY_URL)));
+        } catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.no_browser_found, Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void registerLaunchers() {

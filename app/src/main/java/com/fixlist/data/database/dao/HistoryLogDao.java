@@ -21,6 +21,10 @@ public interface HistoryLogDao {
     @Query("SELECT * FROM history_log")
     List<HistoryLog> getAllSync();
 
+    /** Все события за период (по времени) — для включения в отчёты за смену/период. */
+    @Query("SELECT * FROM history_log WHERE timestamp BETWEEN :start AND :end ORDER BY timestamp ASC")
+    List<HistoryLog> getInRangeSync(long start, long end);
+
     @Query("DELETE FROM history_log")
     void deleteAll();
 }

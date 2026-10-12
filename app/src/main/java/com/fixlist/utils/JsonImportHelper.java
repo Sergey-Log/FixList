@@ -54,6 +54,7 @@ public class JsonImportHelper {
                     c.setAmount(o.optDouble("amount", 0));
                     c.setDescription(o.optString("description", ""));
                     c.setTimestamp(o.optLong("timestamp", System.currentTimeMillis()));
+                    c.setType(o.optInt("type", CashOperation.TYPE_WITHDRAWAL));
                     db.cashOperationDao().insert(c);
                 }
             }
@@ -68,6 +69,12 @@ public class JsonImportHelper {
                     c.setEmail(o.optString("email", ""));
                     c.setAddress(o.optString("address", ""));
                     c.setNotes(o.optString("notes", ""));
+                    c.setCreatedAt(parseDate(df, o.optString("createdAt", null)));
+                    String extraPhones = o.optString("extraPhones", "");
+                    c.setExtraPhones(extraPhones.isEmpty() ? null : extraPhones);
+                    c.setConsentObtained(o.optBoolean("consentObtained", false));
+                    Long consentDate = parseDateOrNull(df, o.optString("consentDate", null));
+                    c.setConsentDate(consentDate);
                     db.clientDao().insertClient(c);
                 }
             }
@@ -82,6 +89,7 @@ public class JsonImportHelper {
                     p.setQuantity(o.optInt("quantity", 0));
                     p.setBuyPrice(o.optDouble("buyPrice", 0));
                     p.setSellPrice(o.optDouble("sellPrice", 0));
+                    p.setLocation(o.optString("location", ""));
                     db.partDao().insert(p);
                 }
             }
@@ -106,6 +114,15 @@ public class JsonImportHelper {
                     long createdAt = parseDate(df, o.optString("createdAt", null));
                     order.setCreatedAt(createdAt);
                     order.setUpdatedAt(createdAt);
+                    // Баг (аудит): раньше эти поля не читались при импорте и молча
+                    // терялись — см. симметричный фикс в JsonExportHelper/FirebaseDataSync.
+                    order.setNotified(o.optBoolean("notified", false));
+                    Long statusChangedAt = parseDateOrNull(df, o.optString("statusChangedAt", null));
+                    order.setStatusChangedAt(statusChangedAt != null ? statusChangedAt : createdAt);
+                    order.setManualTotal(o.isNull("manualTotal") ? null : o.optDouble("manualTotal"));
+                    order.setDueAt(parseDateOrNull(df, o.optString("dueAt", null)));
+                    order.setReceivedPayoutOverride(o.isNull("receivedPayoutOverride") ? null : o.optDouble("receivedPayoutOverride"));
+                    order.setCompletedPayoutOverride(o.isNull("completedPayoutOverride") ? null : o.optDouble("completedPayoutOverride"));
 
                     List<OrderItem> items = new ArrayList<>();
                     JSONArray ji = o.optJSONArray("parts");
@@ -113,6 +130,7 @@ public class JsonImportHelper {
                         for (int j = 0; j < ji.length(); j++) {
                             JSONObject io = ji.getJSONObject(j);
                             OrderItem item = new OrderItem();
+                            item.setPartId(io.optInt("partId", 0));
                             item.setPartName(io.optString("partName", ""));
                             item.setQuantity(io.optInt("quantity", 0));
                             item.setPrice(io.optDouble("sellPrice", 0));
@@ -123,6 +141,11 @@ public class JsonImportHelper {
                     db.orderDao().insertOrderWithItems(order, items);
                 }
             }
+            // Утечка файлов (аудит, пункт 3, системный случай): бэкап не содержит фото
+            // (см. JsonExportHelper) — после полной замены parts/orders выше все ранее
+            // сохранённые файлы в order_photos гарантированно ни на что не ссылаются.
+            // Чистим их, иначе после каждого импорта диск бы забивался безвозвратно.
+            com.fixlist.utils.PhotoStorageHelper.cleanupOrphans(ctx, java.util.Collections.emptySet());
             return true;
         } catch (Exception e) {
             Log.e("JsonImport", e.getMessage(), e);
@@ -137,6 +160,17 @@ public class JsonImportHelper {
             return d != null ? d.getTime() : System.currentTimeMillis();
         } catch (Exception e) {
             return System.currentTimeMillis();
+        }
+    }
+
+    /** В отличие от parseDate — отсутствие значения означает null (не "сейчас"). */
+    private static Long parseDateOrNull(SimpleDateFormat df, String value) {
+        if (value == null || value.isEmpty()) return null;
+        try {
+            Date d = df.parse(value);
+            return d != null ? d.getTime() : null;
+        } catch (Exception e) {
+            return null;
         }
     }
 

@@ -35,7 +35,7 @@ public interface ClientDao {
     @Query("SELECT * FROM clients WHERE id = :id")
     LiveData<Client> getClientById(int id);
 
-    @Query("SELECT * FROM clients WHERE name LIKE :query OR phone LIKE :query ORDER BY name ASC")
+    @Query("SELECT * FROM clients WHERE name LIKE :query OR phone LIKE :query OR extraPhones LIKE :query ORDER BY name ASC")
     LiveData<List<Client>> searchClients(String query);
 
     /** Поиск клиента по точному совпадению телефона — для проверки дубликатов */

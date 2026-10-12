@@ -79,6 +79,17 @@
                 android:textColor="?attr/colorOnSurfaceVariant"
                 tools:text="Кол-во: 10 шт" />
 
+            <TextView
+                android:id="@+id/part_location"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:visibility="gone"
+                tools:visibility="visible"
+                tools:text="Точка: Дериглазова 15" />
+
         </LinearLayout>
 
     </LinearLayout>

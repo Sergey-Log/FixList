@@ -1,14 +1,24 @@
 package com.fixlist.utils;
 
+import android.content.Context;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.fixlist.R;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 
 /**
  * Обёртка над Firebase Authentication.
  * Инкапсулирует вход, регистрацию, выход и проверку текущего пользователя.
+ *
+ * Context в конструктор не передаётся (по тому же принципу, что и в
+ * FirebaseDataSync/FirebaseProfileSync): поле authHelper создаётся как
+ * инициализатор поля Activity, то есть до attach() — на этом этапе
+ * getApplicationContext() ещё упал бы с NPE. Поэтому Context передаётся
+ * отдельным параметром в те методы, которым он реально нужен (для
+ * локализации текста ошибок через getString()).
  */
 public class FirebaseAuthHelper {
 
@@ -36,33 +46,35 @@ public class FirebaseAuthHelper {
     /**
      * Вход по email и паролю.
      */
-    public void login(@NonNull String email, @NonNull String password, @NonNull AuthCallback callback) {
+    public void login(@NonNull Context ctx, @NonNull String email, @NonNull String password, @NonNull AuthCallback callback) {
+        Context appCtx = ctx.getApplicationContext();
         auth.signInWithEmailAndPassword(email, password)
                 .addOnSuccessListener(result -> {
                     FirebaseUser user = result.getUser();
                     if (user != null) {
                         callback.onSuccess(user);
                     } else {
-                        callback.onError("Не удалось получить данные пользователя");
+                        callback.onError(appCtx.getString(R.string.auth_error_no_user_data));
                     }
                 })
-                .addOnFailureListener(e -> callback.onError(mapErrorToRussian(e.getMessage())));
+                .addOnFailureListener(e -> callback.onError(mapError(appCtx, e.getMessage())));
     }
 
     /**
      * Регистрация нового пользователя по email и паролю.
      */
-    public void register(@NonNull String email, @NonNull String password, @NonNull AuthCallback callback) {
+    public void register(@NonNull Context ctx, @NonNull String email, @NonNull String password, @NonNull AuthCallback callback) {
+        Context appCtx = ctx.getApplicationContext();
         auth.createUserWithEmailAndPassword(email, password)
                 .addOnSuccessListener(result -> {
                     FirebaseUser user = result.getUser();
                     if (user != null) {
                         callback.onSuccess(user);
                     } else {
-                        callback.onError("Не удалось создать пользователя");
+                        callback.onError(appCtx.getString(R.string.auth_error_no_user_created));
                     }
                 })
-                .addOnFailureListener(e -> callback.onError(mapErrorToRussian(e.getMessage())));
+                .addOnFailureListener(e -> callback.onError(mapError(appCtx, e.getMessage())));
     }
 
     public void signOut() {
@@ -73,7 +85,8 @@ public class FirebaseAuthHelper {
      * Обновляет отображаемое имя (ник/название бизнеса) текущего пользователя.
      * Хранится в самом аккаунте Firebase — доступно на любом устройстве после входа.
      */
-    public void updateDisplayName(@NonNull String displayName, @NonNull Runnable onComplete, @NonNull AuthCallback errorCallback) {
+    public void updateDisplayName(@NonNull Context ctx, @NonNull String displayName, @NonNull Runnable onComplete, @NonNull AuthCallback errorCallback) {
+        Context appCtx = ctx.getApplicationContext();
         FirebaseUser user = auth.getCurrentUser();
         if (user == null) return;
         com.google.firebase.auth.UserProfileChangeRequest request =
@@ -82,7 +95,7 @@ public class FirebaseAuthHelper {
                         .build();
         user.updateProfile(request)
                 .addOnSuccessListener(v -> onComplete.run())
-                .addOnFailureListener(e -> errorCallback.onError(mapErrorToRussian(e.getMessage())));
+                .addOnFailureListener(e -> errorCallback.onError(mapError(appCtx, e.getMessage())));
     }
 
     /**
@@ -108,19 +121,22 @@ public class FirebaseAuthHelper {
     }
 
     /**
-     * Переводит типовые ошибки Firebase Auth на русский — для понятных Toast-сообщений.
+     * Переводит типовые ошибки Firebase Auth в локализованное сообщение
+     * (текст самой Firebase всегда приходит на английском независимо от языка
+     * интерфейса, поэтому матчинг по подстроке ведётся по исходным английским
+     * фразам, а результат берётся из строковых ресурсов — на языке интерфейса).
      */
-    private static String mapErrorToRussian(@Nullable String original) {
-        if (original == null) return "Неизвестная ошибка";
+    private static String mapError(@NonNull Context appCtx, @Nullable String original) {
+        if (original == null) return appCtx.getString(R.string.auth_error_unknown);
 
-        if (original.contains("badly formatted")) return "Некорректный формат email";
-        if (original.contains("no user record")) return "Пользователь с таким email не найден";
-        if (original.contains("password is invalid")) return "Неверный пароль";
-        if (original.contains("already in use")) return "Этот email уже зарегистрирован";
-        if (original.contains("at least 6 characters")) return "Пароль должен быть не менее 6 символов";
-        if (original.contains("network error")) return "Нет подключения к интернету";
-        if (original.contains("blocked all requests")) return "Слишком много попыток. Попробуйте позже";
+        if (original.contains("badly formatted")) return appCtx.getString(R.string.auth_error_invalid_email_format);
+        if (original.contains("no user record")) return appCtx.getString(R.string.auth_error_user_not_found);
+        if (original.contains("password is invalid")) return appCtx.getString(R.string.auth_error_wrong_password);
+        if (original.contains("already in use")) return appCtx.getString(R.string.auth_error_email_in_use);
+        if (original.contains("at least 6 characters")) return appCtx.getString(R.string.auth_error_weak_password);
+        if (original.contains("network error")) return appCtx.getString(R.string.auth_error_network);
+        if (original.contains("blocked all requests")) return appCtx.getString(R.string.auth_error_too_many_requests);
 
-        return "Ошибка: " + original;
+        return appCtx.getString(R.string.auth_error, original);
     }
 }

@@ -5,30 +5,7 @@ import com.fixlist.data.database.model.OrderWithItems;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Расчёт распределения денег по заказу между владельцем, принявшим и исполнителем.
- * Считается от ПРИБЫЛИ с услуги (выручка минус себестоимость запчастей), а не от полной
- * суммы заказа — иначе владелец и сотрудники делили бы между собой ещё и деньги,
- * которые ушли на закупку запчастей.
- *
- * Правила:
- * - Владелец получает ownerPercent % от прибыли.
- * - Остаток («рабочая доля») делится между принявшим и исполнителем:
- *   если это один и тот же человек — он получает всю рабочую долю целиком;
- *   если разные — receiverPercent % и executorPercent % от рабочей доли соответственно
- *   (проценты берутся от рабочей доли, а не друг от друга).
- * - Если сотрудники не указаны у заказа — он не участвует в расчёте выплат.
- * - Каждая роль может работать либо в режиме процента (PERCENT), либо фиксированной
- *   суммы (FIXED). Фиксированная сумма применяется вместо доли от пула/прибыли —
- *   например, «принял, но не смог сделать» — получает фикс независимо от суммы прибыли.
- * - Если у принявшего и исполнителя разные режимы (один — фикс, другой — %), процент
- *   считается не от всего пула, а от остатка после вычета фиксированной суммы: например,
- *   принявший — 100 ₽ фикс, исполнитель — 100% ⇒ исполнитель получает 100% от «пул минус
- *   100 ₽», а не от всего пула (иначе выплаты суммарно превысили бы рабочую долю).
- *   Если роль указана единственной (второй не задан) и её режим PERCENT — как и раньше,
- *   она забирает всю рабочую долю целиком; если её режим FIXED — она получает только
- *   фиксированную сумму (остаток пула никому не начисляется).
- */
+
 public class PayoutCalculator {
 
     public enum Mode { PERCENT, FIXED }
@@ -104,7 +81,9 @@ public class PayoutCalculator {
 
     /**
      * Считает суммарные выплаты по каждому сотруднику (id -> сумма) и общую долю владельца
-     * для переданного списка заказов (с учётом запчастей).
+     * для переданного списка заказов (с учётом запчастей). Если у заказа вручную
+     * скорректированы начисления принявшему/исполнителю (receivedPayoutOverride /
+     * completedPayoutOverride), используются эти значения вместо расчёта по формуле.
      */
     public Result calculate(Iterable<OrderWithItems> orders) {
         Map<Integer, Double> employeeTotals = new HashMap<>();
@@ -121,6 +100,29 @@ public class PayoutCalculator {
             }
 
             ownerTotal += ownerShare(total);
+
+            Double receivedOverride = owi.order.getReceivedPayoutOverride();
+            Double completedOverride = owi.order.getCompletedPayoutOverride();
+
+            if (receivedOverride != null || completedOverride != null) {
+                // Хотя бы одно начисление скорректировано вручную.
+                double pool = workerPool(total);
+                if (receivedBy != null && completedBy != null && receivedBy.equals(completedBy)) {
+                    // Один и тот же человек — override хранится только в receivedPayoutOverride
+                    double amount = receivedOverride != null ? receivedOverride : pool;
+                    addTo(employeeTotals, receivedBy, amount);
+                } else {
+                    double[] defaults = calculateDefaultSplit(receivedBy, completedBy, pool);
+                    if (receivedBy != null) {
+                        addTo(employeeTotals, receivedBy, receivedOverride != null ? receivedOverride : defaults[0]);
+                    }
+                    if (completedBy != null) {
+                        addTo(employeeTotals, completedBy, completedOverride != null ? completedOverride : defaults[1]);
+                    }
+                }
+                continue;
+            }
+
             double pool = workerPool(total);
 
             if (receivedBy != null && completedBy != null && !receivedBy.equals(completedBy)) {
@@ -142,6 +144,35 @@ public class PayoutCalculator {
         }
 
         return new Result(employeeTotals, ownerTotal);
+    }
+
+    /**
+     * Расчёт по умолчанию (без ручных корректировок) для одного заказа: сколько получил бы
+     * принявший и исполнитель от рабочей доли {@code pool}. Используется как для
+     * агрегированного отчёта (когда задан только один override), так и для показа
+     * "предложенных" сумм в диалоге ручной корректировки начислений.
+     * Результат: {receivedByAmount, completedByAmount}.
+     */
+    public double[] calculateDefaultSplit(Integer receivedBy, Integer completedBy, double pool) {
+        if (receivedBy != null && completedBy != null && !receivedBy.equals(completedBy)) {
+            return splitPool(pool);
+        } else if (receivedBy != null && receivedBy.equals(completedBy)) {
+            return new double[]{pool, pool};
+        } else if (receivedBy != null) {
+            double amount = receiver.mode == Mode.FIXED ? receiver.fixedAmount : pool;
+            return new double[]{amount, 0};
+        } else if (completedBy != null) {
+            double amount = executor.mode == Mode.FIXED ? executor.fixedAmount : pool;
+            return new double[]{0, amount};
+        }
+        return new double[]{0, 0};
+    }
+
+    /** Удобный расчёт по умолчанию для одного заказа (рабочая доля считается из его прибыли). */
+    public double[] calculateDefaultSplitForOrder(OrderWithItems owi) {
+        if (owi == null || owi.order == null) return new double[]{0, 0};
+        double pool = workerPool(owi.getProfit());
+        return calculateDefaultSplit(owi.order.getReceivedByEmployeeId(), owi.order.getCompletedByEmployeeId(), pool);
     }
 
     private void addTo(Map<Integer, Double> map, int employeeId, double amount) {

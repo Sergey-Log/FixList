@@ -13,11 +13,13 @@ public class HistoryLog {
     public static final String ACTION_ADD = "add";
     public static final String ACTION_EDIT = "edit";
     public static final String ACTION_DELETE = "delete";
+    public static final String ACTION_STATUS_CHANGE = "status_change";
 
-    /** К какому разделу относится запись: "part", "client" или "cash". */
+    /** К какому разделу относится запись: "part", "client", "cash" или "order". */
     public static final String CATEGORY_PART = "part";
     public static final String CATEGORY_CLIENT = "client";
     public static final String CATEGORY_CASH = "cash";
+    public static final String CATEGORY_ORDER = "order";
 
     @PrimaryKey(autoGenerate = true)
     private int id;

@@ -32,6 +32,9 @@ public class Part {
     /** ✅ Путь к фото запчасти (локальный файл), может быть null. */
     private String photoPath;
 
+    /** Местоположение / точка склада, где хранится запчасть (для нескольких точек бизнеса). */
+    private String location;
+
     /** Конструктор по умолчанию — требуется для Room и рефлексии. */
     public Part() {
     }
@@ -45,6 +48,7 @@ public class Part {
         this.buyPrice = source.buyPrice;
         this.sellPrice = source.sellPrice;
         this.photoPath = source.photoPath;
+        this.location = source.location;
     }
 
     /**
@@ -118,6 +122,15 @@ public class Part {
     /** ✅ Сеттер для пути к фото. */
     public void setPhotoPath(String photoPath) {
         this.photoPath = photoPath;
+    }
+
+    /** Местоположение / точка склада. */
+    public String getLocation() {
+        return location;
+    }
+
+    public void setLocation(String location) {
+        this.location = location;
     }
 
     /**

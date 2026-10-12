@@ -16,11 +16,17 @@ public class Order {
     private int status;
     private int paymentStatus; // 0 = не оплачено, 1 = частично, 2 = оплачено
     private double workPrice;   // Стоимость работы (отдельно от запчастей)
-    private String photoPath;   // Путь к прикреплённому фото (локальный файл), может быть null
+    private String photoPaths;  // Все фото заказа через разделитель PHOTO_SEPARATOR, может быть null
     private Integer receivedByEmployeeId;   // Кто принял заказ (может быть null)
     private Integer completedByEmployeeId;  // Кто выполнил заказ (может быть null)
     private long createdAt;
     private long updatedAt;
+    private Double manualTotal;        // Итог, введённый вручную (null = считать автоматически)
+    private boolean notified;          // Клиент оповещён о готовности заказа
+    private long statusChangedAt;      // Время последней смены статуса заказа
+    private Double receivedPayoutOverride;   // Ручная корректировка начисления принявшему (null = авторасчёт)
+    private Double completedPayoutOverride;  // Ручная корректировка начисления исполнителю (null = авторасчёт)
+    private Long dueAt;                // Ожидаемая дата/время выдачи (null = не задано)
 
     public Order() {}
 
@@ -34,11 +40,17 @@ public class Order {
         this.status = source.status;
         this.paymentStatus = source.paymentStatus;
         this.workPrice = source.workPrice;
-        this.photoPath = source.photoPath;
+        this.photoPaths = source.photoPaths;
         this.receivedByEmployeeId = source.receivedByEmployeeId;
         this.completedByEmployeeId = source.completedByEmployeeId;
         this.createdAt = source.createdAt;
         this.updatedAt = source.updatedAt;
+        this.manualTotal = source.manualTotal;
+        this.notified = source.notified;
+        this.statusChangedAt = source.statusChangedAt;
+        this.receivedPayoutOverride = source.receivedPayoutOverride;
+        this.completedPayoutOverride = source.completedPayoutOverride;
+        this.dueAt = source.dueAt;
     }
 
     public Order(String clientName, String clientPhone, String deviceInfo, String problem) {
@@ -49,7 +61,8 @@ public class Order {
         this.status = 0;
         this.workPrice = 0.0;
         this.createdAt = System.currentTimeMillis();
-        this.updatedAt = System.currentTimeMillis();
+        this.updatedAt = this.createdAt;
+        this.statusChangedAt = this.createdAt;
     }
 
     public int getId() { return id; }
@@ -69,8 +82,37 @@ public class Order {
 
     public int getStatus() { return status; }
     public void setStatus(int status) {
+        boolean changed = this.status != status;
         this.status = status;
         this.updatedAt = System.currentTimeMillis();
+        if (changed) {
+            this.statusChangedAt = this.updatedAt;
+        }
+    }
+
+    public long getStatusChangedAt() { return statusChangedAt; }
+    public void setStatusChangedAt(long statusChangedAt) { this.statusChangedAt = statusChangedAt; }
+
+    /** Итог, введённый вручную; null означает — считать автоматически (работа + запчасти). */
+    public Double getManualTotal() { return manualTotal; }
+    public void setManualTotal(Double manualTotal) { this.manualTotal = manualTotal; }
+
+    public boolean isNotified() { return notified; }
+    public void setNotified(boolean notified) { this.notified = notified; }
+
+    public Double getReceivedPayoutOverride() { return receivedPayoutOverride; }
+    public void setReceivedPayoutOverride(Double receivedPayoutOverride) { this.receivedPayoutOverride = receivedPayoutOverride; }
+
+    public Double getCompletedPayoutOverride() { return completedPayoutOverride; }
+    public void setCompletedPayoutOverride(Double completedPayoutOverride) { this.completedPayoutOverride = completedPayoutOverride; }
+
+    /** Ожидаемая дата/время выдачи заказа; null — не задано. */
+    public Long getDueAt() { return dueAt; }
+    public void setDueAt(Long dueAt) { this.dueAt = dueAt; }
+
+    /** Просрочен ли заказ: дедлайн задан, уже прошёл, а заказ ещё не готов/не выдан (статус 0-2). */
+    public boolean isOverdue() {
+        return dueAt != null && dueAt < System.currentTimeMillis() && status < 3;
     }
 
     public static final int PAYMENT_NOT_PAID = 0;
@@ -91,8 +133,31 @@ public class Order {
     public double getWorkPrice() { return workPrice; }
     public void setWorkPrice(double workPrice) { this.workPrice = workPrice; }
 
-    public String getPhotoPath() { return photoPath; }
-    public void setPhotoPath(String photoPath) { this.photoPath = photoPath; }
+    public static final String PHOTO_SEPARATOR = ";";
+
+    /** Все фото заказа (сырое хранимое значение через разделитель). */
+    public String getPhotoPaths() { return photoPaths; }
+    public void setPhotoPaths(String photoPaths) { this.photoPaths = photoPaths; }
+
+    /** Список всех фото заказа (без пустых элементов), в порядке добавления. */
+    public java.util.List<String> getPhotoPathsList() {
+        java.util.List<String> result = new java.util.ArrayList<>();
+        if (photoPaths == null || photoPaths.trim().isEmpty()) return result;
+        for (String p : photoPaths.split(PHOTO_SEPARATOR)) {
+            String trimmed = p.trim();
+            if (!trimmed.isEmpty()) result.add(trimmed);
+        }
+        return result;
+    }
+
+    /** Задаёт список фото заказа целиком (перезаписывает текущий). */
+    public void setPhotoPathsList(java.util.List<String> paths) {
+        if (paths == null || paths.isEmpty()) {
+            this.photoPaths = null;
+            return;
+        }
+        this.photoPaths = String.join(PHOTO_SEPARATOR, paths);
+    }
 
     public Integer getReceivedByEmployeeId() { return receivedByEmployeeId; }
     public void setReceivedByEmployeeId(Integer receivedByEmployeeId) { this.receivedByEmployeeId = receivedByEmployeeId; }
@@ -105,18 +170,6 @@ public class Order {
 
     public long getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(long updatedAt) { this.updatedAt = updatedAt; }
-
-    public String getStatusText() {
-        // Используй getStatusText(context) для локализации
-        switch (status) {
-            case 0: return "Новый";
-            case 1: return "В работе";
-            case 2: return "Ожидание запчастей";
-            case 3: return "Готов";
-            case 4: return "Выдан";
-            default: return "Неизвестно";
-        }
-    }
 
     public static String getStatusText(android.content.Context ctx, int status) {
         switch (status) {

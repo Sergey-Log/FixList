@@ -47,6 +47,24 @@ public class OrderPartPickerAdapter extends RecyclerView.Adapter<OrderPartPicker
     }
 
     /**
+     * Предзаполняет выбор чекбоксов и количества по уже добавленным в заказ позициям.
+     * Нужно вызывать после {@link #setParts(List)}, иначе список запчастей ещё не готов.
+     * Без этого при повторном открытии пикера уже добавленные запчасти не были отмечены
+     * галочкой, из-за чего убрать позицию можно было только через двойной клик по чекбоксу.
+     */
+    public void preselect(List<OrderItem> existingItems) {
+        selected.clear();
+        quantities.clear();
+        if (existingItems == null) return;
+        for (OrderItem item : existingItems) {
+            selected.put(item.getPartId(), true);
+            quantities.put(item.getPartId(), item.getQuantity());
+        }
+        notifyDataSetChanged();
+        notifyTotal();
+    }
+
+    /**
      * Устанавливает полный список запчастей.
      */
     public void setParts(List<Part> list) {

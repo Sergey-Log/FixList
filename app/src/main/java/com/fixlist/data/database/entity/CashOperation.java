@@ -4,18 +4,23 @@ import androidx.room.Entity;
 import androidx.room.PrimaryKey;
 
 /**
- * Ручная операция с кассой — изъятие денег (владельцем, на зарплату и т.д.).
- * Приход в кассу считается автоматически из оплаченных заказов и здесь не хранится.
+ * Ручная операция с кассой — изъятие денег (владельцем, на зарплату и т.д.)
+ * либо внесение средств (пополнение кассы наличными).
+ * Приход в кассу от оплаченных заказов считается автоматически и здесь не хранится.
  */
 @Entity(tableName = "cash_operations")
 public class CashOperation {
 
+    public static final int TYPE_WITHDRAWAL = 0; // изъятие
+    public static final int TYPE_DEPOSIT = 1;    // внесение
+
     @PrimaryKey(autoGenerate = true)
     private int id;
 
-    private double amount;      // сумма изъятия
-    private String description; // на что/кому
+    private double amount;      // сумма операции (всегда положительная)
+    private String description; // на что/кому либо источник внесения
     private long timestamp;
+    private int type = TYPE_WITHDRAWAL; // TYPE_WITHDRAWAL или TYPE_DEPOSIT
 
     public CashOperation() {
         this.timestamp = System.currentTimeMillis();
@@ -25,6 +30,11 @@ public class CashOperation {
         this();
         this.amount = amount;
         this.description = description;
+    }
+
+    public CashOperation(double amount, String description, int type) {
+        this(amount, description);
+        this.type = type;
     }
 
     public int getId() { return id; }
@@ -38,4 +48,14 @@ public class CashOperation {
 
     public long getTimestamp() { return timestamp; }
     public void setTimestamp(long timestamp) { this.timestamp = timestamp; }
+
+    public int getType() { return type; }
+    public void setType(int type) { this.type = type; }
+
+    public boolean isDeposit() { return type == TYPE_DEPOSIT; }
+
+    /** Знаковая сумма: положительная для внесения, отрицательная для изъятия — для расчёта баланса. */
+    public double getSignedAmount() {
+        return isDeposit() ? amount : -amount;
+    }
 }

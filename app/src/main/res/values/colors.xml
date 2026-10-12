@@ -20,6 +20,12 @@
     <color name="surface_card">#FFFFFFFF</color>
     <color name="bottom_nav_background">#FFFFFFFF</color>
 
+    <!-- Фон приложения (светлая тема). Используется в windowBackground/statusBar/
+         navigationBar через Base.Theme.FixList — обязателен базовый вариант,
+         иначе lint (MissingDefaultResource) валит релизную сборку, так как
+         тёмный вариант в values-night/colors.xml не имеет пары в values/. -->
+    <color name="background_dark">#FFFFFFFF</color>
+
     <!-- Статусы заказов -->
     <color name="status_new">#FF1565C0</color>
     <color name="status_in_progress">#FFE65100</color>
@@ -33,4 +39,13 @@
     <color name="stat_background">#FFF5F5F5</color>
     <color name="stat_text_primary">#FF1C1B1F</color>
     <color name="stat_text_secondary">#FF49454F</color>
+
+    <!-- Фиксированный серый фон для списка добавленных запчастей в заказе —
+         одинаковый в обеих темах (не переопределяется в values-night), чтобы
+         не выглядеть почти чёрным в тёмной теме. -->
+    <color name="parts_summary_background">#FFF5F5F5</color>
+    <color name="parts_summary_text">#FF1C1B1F</color>
+
+    <!-- Тонкая оранжевая обводка для скруглённых диалогов (детали заказа и т.п.) -->
+    <color name="dialog_border">#FFFF6F00</color>
 </resources>

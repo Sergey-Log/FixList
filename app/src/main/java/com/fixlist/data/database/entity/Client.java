@@ -18,6 +18,14 @@ public class Client {
     private String address;
     private String notes;
     private long createdAt;
+    /** Дополнительные номера телефонов клиента, через разделитель {@link #PHONE_SEPARATOR}. */
+    private String extraPhones;
+    /** Согласие клиента на обработку персональных данных получено (152-ФЗ). Необязательное поле. */
+    private boolean consentObtained;
+    /** Момент отметки согласия; null, если согласие не отмечено. */
+    private Long consentDate;
+
+    public static final String PHONE_SEPARATOR = ";";
 
     public Client() {
         this.createdAt = System.currentTimeMillis();
@@ -50,6 +58,44 @@ public class Client {
 
     public long getCreatedAt() { return createdAt; }
     public void setCreatedAt(long createdAt) { this.createdAt = createdAt; }
+
+    /** Дополнительные номера телефонов клиента (сырое хранимое значение). */
+    public String getExtraPhones() { return extraPhones; }
+    public void setExtraPhones(String extraPhones) { this.extraPhones = extraPhones; }
+
+    public boolean isConsentObtained() { return consentObtained; }
+    public void setConsentObtained(boolean consentObtained) { this.consentObtained = consentObtained; }
+
+    public Long getConsentDate() { return consentDate; }
+    public void setConsentDate(Long consentDate) { this.consentDate = consentDate; }
+
+    /** Список дополнительных номеров (без пустых элементов). */
+    public java.util.List<String> getExtraPhonesList() {
+        java.util.List<String> result = new java.util.ArrayList<>();
+        if (extraPhones == null || extraPhones.trim().isEmpty()) return result;
+        for (String p : extraPhones.split(PHONE_SEPARATOR)) {
+            String trimmed = p.trim();
+            if (!trimmed.isEmpty()) result.add(trimmed);
+        }
+        return result;
+    }
+
+    /** Задаёт дополнительные номера телефонов списком (перезаписывает текущие). */
+    public void setExtraPhonesList(java.util.List<String> phones) {
+        if (phones == null || phones.isEmpty()) {
+            this.extraPhones = null;
+            return;
+        }
+        this.extraPhones = String.join(PHONE_SEPARATOR, phones);
+    }
+
+    /** Все номера клиента (основной + дополнительные) — удобно для поиска/отображения. */
+    public java.util.List<String> getAllPhones() {
+        java.util.List<String> result = new java.util.ArrayList<>();
+        if (phone != null && !phone.trim().isEmpty()) result.add(phone.trim());
+        result.addAll(getExtraPhonesList());
+        return result;
+    }
 
     /**
      * Получить количество заказов клиента (будет заполняться через Query).

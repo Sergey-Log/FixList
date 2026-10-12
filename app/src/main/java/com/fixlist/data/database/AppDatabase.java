@@ -13,6 +13,7 @@ import com.fixlist.data.database.dao.EmployeeDao;
 import com.fixlist.data.database.dao.ClientDao;
 import com.fixlist.data.database.dao.HistoryLogDao;
 import com.fixlist.data.database.dao.OrderDao;
+import com.fixlist.data.database.dao.OrderTemplateDao;
 import com.fixlist.data.database.dao.PartDao;
 import com.fixlist.data.database.entity.CashOperation;
 import com.fixlist.data.database.entity.Employee;
@@ -20,11 +21,12 @@ import com.fixlist.data.database.entity.Client;
 import com.fixlist.data.database.entity.HistoryLog;
 import com.fixlist.data.database.entity.Order;
 import com.fixlist.data.database.entity.OrderItem;
+import com.fixlist.data.database.entity.OrderTemplate;
 import com.fixlist.data.database.entity.Part;
 
 @Database(
-        entities = { Part.class, Order.class, OrderItem.class, Client.class, HistoryLog.class, CashOperation.class, Employee.class },
-        version = 12,
+        entities = { Part.class, Order.class, OrderItem.class, Client.class, HistoryLog.class, CashOperation.class, Employee.class, OrderTemplate.class },
+        version = 18,
         exportSchema = false
 )
 public abstract class AppDatabase extends RoomDatabase {
@@ -38,6 +40,7 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract HistoryLogDao historyLogDao();
     public abstract CashOperationDao cashOperationDao();
     public abstract EmployeeDao employeeDao();
+    public abstract OrderTemplateDao orderTemplateDao();
 
     static final Migration MIGRATION_1_2 = new Migration(1, 2) {
         @Override public void migrate(@NonNull SupportSQLiteDatabase db) {
@@ -107,6 +110,113 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    static final Migration MIGRATION_12_13 = new Migration(12, 13) {
+        @Override public void migrate(@NonNull SupportSQLiteDatabase db) {
+            // Пункт 2: ручной ввод общей суммы заказа (null = считать автоматически)
+            db.execSQL("ALTER TABLE `orders` ADD COLUMN `manualTotal` REAL");
+            // Пункт 7: статус «Оповещён»
+            db.execSQL("ALTER TABLE `orders` ADD COLUMN `notified` INTEGER NOT NULL DEFAULT 0");
+            // Пункт 10: дата смены статуса заказа
+            db.execSQL("ALTER TABLE `orders` ADD COLUMN `statusChangedAt` INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("UPDATE `orders` SET `statusChangedAt` = `createdAt` WHERE `statusChangedAt` = 0");
+            // Пункт 8: ручная корректировка начислений сотрудникам по заказу
+            db.execSQL("ALTER TABLE `orders` ADD COLUMN `receivedPayoutOverride` REAL");
+            db.execSQL("ALTER TABLE `orders` ADD COLUMN `completedPayoutOverride` REAL");
+            // Пункт 6: дополнительные номера телефонов клиента
+            db.execSQL("ALTER TABLE `clients` ADD COLUMN `extraPhones` TEXT");
+            // Пункт 11: местоположение запчасти на складе
+            db.execSQL("ALTER TABLE `parts` ADD COLUMN `location` TEXT");
+            // Пункт 4: тип операции с кассой (0 = изъятие, 1 = внесение)
+            db.execSQL("ALTER TABLE `cash_operations` ADD COLUMN `type` INTEGER NOT NULL DEFAULT 0");
+        }
+    };
+
+    static final Migration MIGRATION_13_14 = new Migration(13, 14) {
+        @Override public void migrate(@NonNull SupportSQLiteDatabase db) {
+            // Пункт 1: таблица шаблонов заказов для часто повторяющихся услуг
+            db.execSQL("CREATE TABLE IF NOT EXISTS `order_templates` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`name` TEXT NOT NULL, " +
+                    "`deviceType` TEXT, " +
+                    "`description` TEXT, " +
+                    "`workPrice` REAL NOT NULL DEFAULT 0)");
+        }
+    };
+
+    static final Migration MIGRATION_14_15 = new Migration(14, 15) {
+        @Override public void migrate(@NonNull SupportSQLiteDatabase db) {
+            // Пункт 3: ожидаемая дата/время выдачи заказа
+            db.execSQL("ALTER TABLE `orders` ADD COLUMN `dueAt` INTEGER");
+        }
+    };
+
+    static final Migration MIGRATION_15_16 = new Migration(15, 16) {
+        @Override public void migrate(@NonNull SupportSQLiteDatabase db) {
+            // Пункт 3: возможность прикрепить к заказу больше одного фото
+            db.execSQL("ALTER TABLE `orders` ADD COLUMN `extraPhotoPaths` TEXT");
+        }
+    };
+
+    static final Migration MIGRATION_16_17 = new Migration(16, 17) {
+        @Override public void migrate(@NonNull SupportSQLiteDatabase db) {
+            // Убираем искусственное разделение "основное фото" (photoPath) / "остальные
+            // фото" (extraPhotoPaths) — они существовали только из-за исторической
+            // особенности UI (было отдельное большое фото + мелкие снизу) и давно не
+            // отражают реальную модель данных: сейчас это просто список фото заказа.
+            // SQLite на многих версиях Android не поддерживает ALTER TABLE ... DROP COLUMN,
+            // поэтому таблицу пересоздаём целиком — это единственный надёжный способ
+            // одновременно и убрать старые колонки, и не потерять уже сохранённые данные.
+            db.execSQL("CREATE TABLE IF NOT EXISTS `orders_new` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`clientName` TEXT, " +
+                    "`clientPhone` TEXT, " +
+                    "`deviceInfo` TEXT, " +
+                    "`problem` TEXT, " +
+                    "`status` INTEGER NOT NULL, " +
+                    "`paymentStatus` INTEGER NOT NULL, " +
+                    "`workPrice` REAL NOT NULL, " +
+                    "`photoPaths` TEXT, " +
+                    "`receivedByEmployeeId` INTEGER, " +
+                    "`completedByEmployeeId` INTEGER, " +
+                    "`createdAt` INTEGER NOT NULL, " +
+                    "`updatedAt` INTEGER NOT NULL, " +
+                    "`manualTotal` REAL, " +
+                    "`notified` INTEGER NOT NULL, " +
+                    "`statusChangedAt` INTEGER NOT NULL, " +
+                    "`receivedPayoutOverride` REAL, " +
+                    "`completedPayoutOverride` REAL, " +
+                    "`dueAt` INTEGER)");
+
+            db.execSQL("INSERT INTO `orders_new` (" +
+                    "`id`,`clientName`,`clientPhone`,`deviceInfo`,`problem`,`status`,`paymentStatus`," +
+                    "`workPrice`,`photoPaths`,`receivedByEmployeeId`,`completedByEmployeeId`,`createdAt`," +
+                    "`updatedAt`,`manualTotal`,`notified`,`statusChangedAt`,`receivedPayoutOverride`," +
+                    "`completedPayoutOverride`,`dueAt`) " +
+                    "SELECT `id`,`clientName`,`clientPhone`,`deviceInfo`,`problem`,`status`,`paymentStatus`," +
+                    "`workPrice`, " +
+                    "CASE " +
+                    "  WHEN `photoPath` IS NULL OR `photoPath` = '' THEN `extraPhotoPaths` " +
+                    "  WHEN `extraPhotoPaths` IS NULL OR `extraPhotoPaths` = '' THEN `photoPath` " +
+                    "  ELSE `photoPath` || ';' || `extraPhotoPaths` " +
+                    "END, " +
+                    "`receivedByEmployeeId`,`completedByEmployeeId`,`createdAt`,`updatedAt`,`manualTotal`," +
+                    "`notified`,`statusChangedAt`,`receivedPayoutOverride`,`completedPayoutOverride`,`dueAt` " +
+                    "FROM `orders`");
+
+            db.execSQL("DROP TABLE `orders`");
+            db.execSQL("ALTER TABLE `orders_new` RENAME TO `orders`");
+        }
+    };
+
+    static final Migration MIGRATION_17_18 = new Migration(17, 18) {
+        @Override public void migrate(@NonNull SupportSQLiteDatabase db) {
+            // Согласие клиента на обработку персональных данных (152-ФЗ).
+            // Необязательное поле, по умолчанию не отмечено — не влияет на существующие записи.
+            db.execSQL("ALTER TABLE `clients` ADD COLUMN `consentObtained` INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE `clients` ADD COLUMN `consentDate` INTEGER");
+        }
+    };
+
     @NonNull
     public static AppDatabase getInstance(@NonNull Context context) {
         if (INSTANCE == null) {
@@ -128,7 +238,13 @@ public abstract class AppDatabase extends RoomDatabase {
                                     MIGRATION_8_9,
                                     MIGRATION_9_10,
                                     MIGRATION_10_11,
-                                    MIGRATION_11_12
+                                    MIGRATION_11_12,
+                                    MIGRATION_12_13,
+                                    MIGRATION_13_14,
+                                    MIGRATION_14_15,
+                                    MIGRATION_15_16,
+                                    MIGRATION_16_17,
+                                    MIGRATION_17_18
                             )
                             .build();
                 }

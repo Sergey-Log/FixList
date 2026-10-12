@@ -46,6 +46,15 @@ public class PhoneNumberFormatter implements TextWatcher {
         String raw = s.toString();
         boolean hasPlus = raw.startsWith("+");
         String digits = raw.replaceAll("[^0-9]", "");
+
+        // Автозамена 8 → +7: для единообразия базы номеров и скорости ввода
+        // (проще в реализации, чем подстановка шаблона "+7" по умолчанию с
+        // отдельной обработкой Backspace для нестандартных номеров).
+        if (!hasPlus && digits.startsWith("8")) {
+            hasPlus = true;
+            digits = "7" + digits.substring(1);
+        }
+
         if (digits.length() > MAX_DIGITS) {
             digits = digits.substring(0, MAX_DIGITS);
         }

@@ -70,6 +70,7 @@ public class OrderAdapter extends ListAdapter<OrderWithItems, OrderAdapter.Order
         private TextView textStatusBadge;
         private TextView textDevice;
         private TextView textDate;
+        private TextView textDueAt;
         private TextView textTotal;
         private TextView textPaymentBadge;
 
@@ -79,6 +80,7 @@ public class OrderAdapter extends ListAdapter<OrderWithItems, OrderAdapter.Order
             textStatusBadge = itemView.findViewById(R.id.order_status_badge);
             textDevice = itemView.findViewById(R.id.order_device);
             textDate = itemView.findViewById(R.id.order_date);
+            textDueAt = itemView.findViewById(R.id.order_due_at);
             textTotal = itemView.findViewById(R.id.order_total);
             textPaymentBadge = itemView.findViewById(R.id.order_payment_badge);
         }
@@ -99,6 +101,21 @@ public class OrderAdapter extends ListAdapter<OrderWithItems, OrderAdapter.Order
             // Дата
             SimpleDateFormat sdf = new SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault());
             textDate.setText(sdf.format(new Date(order.getCreatedAt())));
+
+            // Пункт 3: ожидаемая дата выдачи — красным и жирным, если просрочено
+            if (order.getDueAt() != null) {
+                textDueAt.setVisibility(View.VISIBLE);
+                String dueText = sdf.format(new Date(order.getDueAt()));
+                if (order.isOverdue()) {
+                    textDueAt.setText(itemView.getContext().getString(R.string.order_overdue_label) + ": " + dueText);
+                    textDueAt.setTextColor(0xFFE53935);
+                } else {
+                    textDueAt.setText(itemView.getContext().getString(R.string.order_due_at_set, dueText));
+                    textDueAt.setTextColor(0xFF757575);
+                }
+            } else {
+                textDueAt.setVisibility(View.GONE);
+            }
 
             // ✅ ИСПРАВЛЕНО: используем метод getTotalPrice() из модели
             // Он уже считает: запчасти + стоимость работы

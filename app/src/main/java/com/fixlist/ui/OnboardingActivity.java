@@ -31,6 +31,9 @@ public class OnboardingActivity extends AppCompatActivity {
     private static final String PREFS             = "fixlist_settings";
     private static final String KEY_ONBOARDING    = "onboarding_completed";
     private static final String KEY_BUSINESS      = "business_type";
+    /** Согласие владельца аккаунта на обработку персональных данных (152-ФЗ), отмечается один раз при регистрации. */
+    public static final String KEY_CONSENT_GIVEN  = "owner_consent_given";
+    public static final String KEY_CONSENT_DATE   = "owner_consent_date";
 
     private final FirebaseAuthHelper authHelper = new FirebaseAuthHelper();
     private final FirebaseProfileSync profileSync = new FirebaseProfileSync();
@@ -235,7 +238,7 @@ public class OnboardingActivity extends AppCompatActivity {
                         return;
                     }
 
-                    authHelper.login(email, password, new FirebaseAuthHelper.AuthCallback() {
+                    authHelper.login(this, email, password, new FirebaseAuthHelper.AuthCallback() {
                         @Override
                         public void onSuccess(@NonNull FirebaseUser user) {
                             Toast.makeText(OnboardingActivity.this,
@@ -260,6 +263,7 @@ public class OnboardingActivity extends AppCompatActivity {
         EditText editPassword = form.findViewById(1002);
         EditText editConfirm  = form.findViewById(1003);
         EditText editDisplayName = form.findViewById(1004);
+        android.widget.CheckBox checkboxConsent = form.findViewById(1005);
 
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.auth_register)
@@ -291,11 +295,19 @@ public class OnboardingActivity extends AppCompatActivity {
                         editDisplayName.setError(getString(R.string.auth_display_name_required));
                         return;
                     }
+                    if (!checkboxConsent.isChecked()) {
+                        Toast.makeText(this, R.string.auth_consent_required, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
 
-                    authHelper.register(email, password, new FirebaseAuthHelper.AuthCallback() {
+                    authHelper.register(this, email, password, new FirebaseAuthHelper.AuthCallback() {
                         @Override
                         public void onSuccess(@NonNull FirebaseUser user) {
-                            authHelper.updateDisplayName(displayName, () -> {
+                            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                    .putBoolean(KEY_CONSENT_GIVEN, true)
+                                    .putLong(KEY_CONSENT_DATE, System.currentTimeMillis())
+                                    .apply();
+                            authHelper.updateDisplayName(OnboardingActivity.this, displayName, () -> {
                                 Toast.makeText(OnboardingActivity.this,
                                         R.string.auth_register_success, Toast.LENGTH_SHORT).show();
                                 dialog.dismiss();
@@ -415,6 +427,39 @@ public class OnboardingActivity extends AppCompatActivity {
             editDisplayName.setHint(R.string.auth_display_name_hint);
             editDisplayName.setLayoutParams(p3);
             layout.addView(editDisplayName);
+
+            // Обязательное согласие на обработку персональных данных владельца аккаунта
+            // (email, отображаемое имя) — одноразовое действие при регистрации.
+            android.widget.LinearLayout.LayoutParams p4 = new android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+            p4.topMargin = pad / 2;
+
+            android.widget.LinearLayout consentRow = new android.widget.LinearLayout(this);
+            consentRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            consentRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            consentRow.setLayoutParams(p4);
+
+            android.widget.CheckBox checkboxConsent = new android.widget.CheckBox(this);
+            checkboxConsent.setId(1005);
+            checkboxConsent.setText(R.string.auth_consent_checkbox);
+            checkboxConsent.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
+                    0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            consentRow.addView(checkboxConsent);
+
+            android.widget.ImageButton btnConsentInfo = new android.widget.ImageButton(this);
+            btnConsentInfo.setId(1006);
+            btnConsentInfo.setImageResource(android.R.drawable.ic_menu_info_details);
+            btnConsentInfo.setBackground(null);
+            btnConsentInfo.setContentDescription(getString(R.string.client_consent_policy_title));
+            btnConsentInfo.setOnClickListener(v -> new AlertDialog.Builder(this)
+                    .setTitle(R.string.client_consent_policy_title)
+                    .setMessage(R.string.auth_consent_policy_text)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show());
+            consentRow.addView(btnConsentInfo);
+
+            layout.addView(consentRow);
         }
 
         return layout;

@@ -50,12 +50,88 @@
                 android:maxLines="1" />
         </com.google.android.material.textfield.TextInputLayout>
 
-        <!-- ✅ КОНТЕЙНЕР для динамических полей под тип бизнеса -->
+        <!-- Пункт: доп. номер(а) телефона и согласие на обработку данных клиента —
+             прямо в форме заказа, чтобы не уходить отдельно в раздел "Клиенты". -->
+        <LinearLayout
+            android:id="@+id/container_extra_phones"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_add_extra_phone"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="@string/client_add_extra_phone"
+            android:textAllCaps="false" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <CheckBox
+                android:id="@+id/checkbox_client_consent"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/client_consent_checkbox" />
+
+            <ImageButton
+                android:id="@+id/btn_client_consent_info"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/client_consent_policy_title"
+                android:src="@android:drawable/ic_menu_info_details" />
+
+        </LinearLayout>
+
+        <!-- ✅ КОНТЕЙНЕР для динамических полей под тип бизнеса (Устройство, Описание проблемы) -->
         <FrameLayout
             android:id="@+id/container_business_fields"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp" />
+
+        <!-- Фото заказа — над полем "Сумма за работу" -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp"
+            android:text="@string/order_photo_label"
+            android:textAppearance="?attr/textAppearanceLabelLarge" />
+
+        <!-- Единая полоска миниатюр всех фото заказа; тап по миниатюре открывает
+             её на весь экран, крестик на миниатюре удаляет именно эту фотографию. -->
+        <HorizontalScrollView
+            android:id="@+id/scroll_order_photos"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/container_order_photos"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+
+        </HorizontalScrollView>
+
+        <!-- Одна кнопка — каждое нажатие добавляет ещё одно фото в список выше. -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_attach_photo"
+            style="@style/Widget.FixList.Button.Primary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="@string/order_attach_photo" />
 
         <!-- Сумма за работу -->
         <com.google.android.material.textfield.TextInputLayout
@@ -72,6 +148,39 @@
                 android:inputType="numberDecimal"
                 android:maxLines="1" />
         </com.google.android.material.textfield.TextInputLayout>
+
+        <!-- Общая сумма заказа (вручную) — сразу под "Сумма за работу" -->
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/order_hint_manual_total">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/edit_text_manual_total"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:importantForAutofill="no"
+                android:inputType="numberDecimal"
+                android:maxLines="1" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <TextView
+            android:id="@+id/text_manual_total_note"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="@string/order_manual_total_note"
+            android:textSize="12sp"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+
+        <!-- Пункт 1: создать заказ из шаблона частой услуги — под "Сумма за работу" -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_use_template"
+            style="@style/Widget.FixList.Button.Primary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="@string/order_use_template_button" />
 
         <!-- Статус заказа + статус оплаты -->
         <LinearLayout
@@ -176,53 +285,63 @@
 
         </LinearLayout>
 
-        <!-- Фото заказа -->
-        <TextView
+        <!-- Пункт 8: ручная корректировка начислений — сразу под блоком "Кто принял/выполнил" -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_payroll_override"
+            style="@style/Widget.FixList.Button.Primary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:layout_marginBottom="4dp"
-            android:text="@string/order_photo_label"
-            android:textAppearance="?attr/textAppearanceLabelLarge" />
+            android:text="@string/order_payroll_button" />
 
-        <ImageView
-            android:id="@+id/image_order_photo"
+        <!-- Запчасти -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_select_parts"
+            style="@style/Widget.FixList.Button.Primary"
             android:layout_width="match_parent"
-            android:layout_height="160dp"
-            android:layout_marginBottom="8dp"
-            android:background="?attr/colorSurfaceVariant"
-            android:scaleType="centerCrop"
-            android:visibility="gone"
-            android:contentDescription="@string/order_photo_label" />
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:text="@string/order_select_from_warehouse" />
 
-        <!-- Кнопки фото -->
-        <LinearLayout
+        <!-- Пункт 4: добавить запчасть от руки, без привязки к остатку склада -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_add_manual_part"
+            style="@style/Widget.FixList.Button.Primary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:layout_marginTop="6dp"
+            android:text="@string/order_add_manual_part_button" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_attach_photo"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginEnd="4dp"
-                android:text="@string/order_attach_photo"
-                android:textAllCaps="false" />
+        <!-- Пункт 2: серый (не чёрный) фон списка добавленных запчастей в обеих темах -->
+        <TextView
+            android:id="@+id/text_selected_parts"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/order_no_parts_selected"
+            android:textSize="14sp"
+            android:textColor="@color/parts_summary_text"
+            android:padding="8dp"
+            android:background="@color/parts_summary_background"
+            android:minHeight="48dp" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_remove_photo"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="4dp"
-                android:text="@string/order_delete_photo"
-                android:textAllCaps="false"
-                android:visibility="gone" />
+        <!-- Пункт 3: ожидаемая дата/время выдачи заказа -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_due_at"
+            style="@style/Widget.FixList.Button.Primary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/order_due_at_button" />
 
-        </LinearLayout>
+        <TextView
+            android:id="@+id/text_due_at_value"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/order_due_at_not_set"
+            android:textSize="13sp"
+            android:textColor="?attr/colorOnSurfaceVariant" />
 
     </LinearLayout>
 </ScrollView>

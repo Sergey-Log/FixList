@@ -95,7 +95,7 @@ public class ClientAdapter extends ListAdapter<Client, ClientAdapter.ClientViewH
                 android.content.ClipboardManager cm = (android.content.ClipboardManager)
                         itemView.getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("phone", client.getPhone()));
-                android.widget.Toast.makeText(itemView.getContext(), "Телефон скопирован", android.widget.Toast.LENGTH_SHORT).show();
+                android.widget.Toast.makeText(itemView.getContext(), com.fixlist.R.string.phone_copied, android.widget.Toast.LENGTH_SHORT).show();
             });
 
             // Кнопка звонка — открыть номеронабиратель

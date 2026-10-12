@@ -25,8 +25,21 @@ public class OrderWithItems {
         return sum;
     }
 
-    /** Итого = запчасти + работа */
+    /**
+     * Итого = запчасти + работа, если сумма не введена вручную.
+     * Если у заказа задан {@code manualTotal} — используется он, независимо от
+     * состава запчастей (часть деталей может закупаться под заказ отдельно).
+     */
     public double getTotalPrice() {
+        if (order != null && order.getManualTotal() != null) {
+            return order.getManualTotal();
+        }
+        double workPrice = (order != null) ? order.getWorkPrice() : 0d;
+        return getPartsPrice() + workPrice;
+    }
+
+    /** Итого, посчитанное автоматически (работа + запчасти), без учёта ручного ввода. */
+    public double getAutoTotalPrice() {
         double workPrice = (order != null) ? order.getWorkPrice() : 0d;
         return getPartsPrice() + workPrice;
     }

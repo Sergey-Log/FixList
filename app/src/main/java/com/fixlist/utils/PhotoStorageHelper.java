@@ -60,4 +60,26 @@ public class PhotoStorageHelper {
             file.delete();
         }
     }
+
+    /**
+     * "Сборщик мусора" для фото: удаляет из папки {@code order_photos} все файлы,
+     * на которые не ссылается ни один текущий заказ/запчасть в базе. Нужен на случай
+     * массовых операций, где путь к фото не переживает round-trip (например, импорт
+     * бэкапа: JSON не содержит photoPath, поэтому существующие файлы после импорта
+     * становятся сиротами все разом, а не по одному — точечные PhotoStorageHelper.delete()
+     * в UI-коде такой случай не покрывают).
+     *
+     * @param referencedPaths все photoPath, которые сейчас реально используются
+     *                        (из orders и parts), любые другие файлы в папке — мусор.
+     */
+    public static void cleanupOrphans(@NonNull Context context, @NonNull java.util.Set<String> referencedPaths) {
+        File dir = new File(context.getFilesDir(), PHOTOS_DIR);
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File file : files) {
+            if (!referencedPaths.contains(file.getAbsolutePath())) {
+                file.delete();
+            }
+        }
+    }
 }

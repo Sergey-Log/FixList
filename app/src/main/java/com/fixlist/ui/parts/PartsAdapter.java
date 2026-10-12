@@ -57,6 +57,7 @@ public class PartsAdapter extends ListAdapter<Part, PartsAdapter.PartViewHolder>
                     oldItem.getQuantity() == newItem.getQuantity() &&
                     oldItem.getBuyPrice() == newItem.getBuyPrice() &&
                     oldItem.getSellPrice() == newItem.getSellPrice() &&
+                    java.util.Objects.equals(oldItem.getLocation(), newItem.getLocation()) &&
                     samePhoto;
         }
     };
@@ -93,6 +94,7 @@ public class PartsAdapter extends ListAdapter<Part, PartsAdapter.PartViewHolder>
         private TextView textName;
         private TextView textArticle;
         private TextView textQuantity;
+        private TextView textLocation;
         private TextView textPrice;
         private ImageView imagePhoto;  // ✅ Добавили
 
@@ -101,6 +103,7 @@ public class PartsAdapter extends ListAdapter<Part, PartsAdapter.PartViewHolder>
             textName = itemView.findViewById(R.id.part_name);
             textArticle = itemView.findViewById(R.id.part_article);
             textQuantity = itemView.findViewById(R.id.part_quantity);
+            textLocation = itemView.findViewById(R.id.part_location);
             textPrice = itemView.findViewById(R.id.part_price);
             imagePhoto = itemView.findViewById(R.id.part_photo);  // ✅ Добавили
         }
@@ -119,6 +122,14 @@ public class PartsAdapter extends ListAdapter<Part, PartsAdapter.PartViewHolder>
 
             // Количество
             textQuantity.setText(itemView.getContext().getString(R.string.parts_list_quantity, part.getQuantity()));
+
+            // Местоположение (показываем только если указано)
+            if (part.getLocation() != null && !part.getLocation().trim().isEmpty()) {
+                textLocation.setText(itemView.getContext().getString(R.string.part_location_label, part.getLocation().trim()));
+                textLocation.setVisibility(View.VISIBLE);
+            } else {
+                textLocation.setVisibility(View.GONE);
+            }
 
             // Цена продажи (показываем только если > 0)
             if (part.getSellPrice() > 0) {

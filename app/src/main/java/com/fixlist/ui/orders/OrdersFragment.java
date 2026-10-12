@@ -11,6 +11,7 @@ import android.widget.AutoCompleteTextView;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -34,6 +35,7 @@ import com.fixlist.data.database.entity.Employee;
 import com.fixlist.data.database.entity.Order;
 import com.fixlist.data.database.entity.OrderItem;
 import com.fixlist.data.database.model.OrderWithItems;
+import com.fixlist.utils.HistoryLogger;
 import com.fixlist.utils.PhoneNumberFormatter;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
@@ -46,6 +48,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -62,10 +65,12 @@ public class OrdersFragment extends Fragment {
 
     // Лаунчер выбора фото из галереи — должен регистрироваться в начале жизненного цикла фрагмента
     private androidx.activity.result.ActivityResultLauncher<String> photoPickerLauncher;
-    // Временное хранилище выбранного фото, пока диалог открыт (между launcher и сохранением заказа)
-    private String pendingPhotoPath;
-    private android.widget.ImageView currentPhotoImageView;
-    private MaterialButton currentBtnRemovePhoto;
+    // Пункт (упрощение фото): единый список фото заказа — без деления на
+    // "основное"/"дополнительные" в UI. Первый элемент при сохранении уходит
+    // в Order.photoPath, остальные — в Order.extraPhotoPaths.
+    private final List<String> pendingPhotos = new ArrayList<>();
+    private List<String> originalPhotosAtDialogOpen = new ArrayList<>();
+    private Runnable onPhotosChanged;
 
     private RecyclerView recyclerView;
     private OrderAdapter adapter;
@@ -80,7 +85,7 @@ public class OrdersFragment extends Fragment {
     private TextView statProfit;
     private TextView statCash;
     private double currentPaidTotal = 0;
-    private double currentWithdrawn = 0;
+    private double currentCashOpsNet = 0; // пополнения минус изъятия
 
     private List<OrderWithItems> allOrders = new ArrayList<>();
     /** null = сортировка по умолчанию (как из БД: выданные и оплаченные — вниз, остальные по дате). */
@@ -99,23 +104,22 @@ public class OrdersFragment extends Fragment {
         super.onCreate(savedInstanceState);
 
         photoPickerLauncher = registerForActivityResult(
-                new androidx.activity.result.contract.ActivityResultContracts.GetContent(),
-                uri -> {
-                    if (uri == null) return;
-                    String localPath = com.fixlist.utils.PhotoStorageHelper
-                            .copyToLocalStorage(requireContext(), uri);
-                    if (localPath == null) {
-                        Toast.makeText(requireContext(), "Не удалось сохранить фото", Toast.LENGTH_SHORT).show();
-                        return;
+                new androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents(),
+                uris -> {
+                    if (uris == null || uris.isEmpty()) return;
+                    // Пункт 1: выбор сразу нескольких фото за одно действие — раньше
+                    // GetContent() позволял выбрать только один файл за раз, и добавить
+                    // несколько фото можно было только повторными нажатиями кнопки.
+                    for (android.net.Uri uri : uris) {
+                        String localPath = com.fixlist.utils.PhotoStorageHelper
+                                .copyToLocalStorage(requireContext(), uri);
+                        if (localPath == null) {
+                            Toast.makeText(requireContext(), R.string.error_photo_save_failed, Toast.LENGTH_SHORT).show();
+                            continue;
+                        }
+                        pendingPhotos.add(localPath);
                     }
-                    pendingPhotoPath = localPath;
-                    if (currentPhotoImageView != null) {
-                        currentPhotoImageView.setImageURI(android.net.Uri.fromFile(new java.io.File(localPath)));
-                        currentPhotoImageView.setVisibility(View.VISIBLE);
-                    }
-                    if (currentBtnRemovePhoto != null) {
-                        currentBtnRemovePhoto.setVisibility(View.VISIBLE);
-                    }
+                    if (onPhotosChanged != null) onPhotosChanged.run();
                 }
         );
     }
@@ -135,10 +139,10 @@ public class OrdersFragment extends Fragment {
                             if (os != null) {
                                 os.write(pendingExportReport.getBytes("UTF-8"));
                                 os.flush();
-                                Toast.makeText(requireContext(), "Отчёт сохранён", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(requireContext(), R.string.order_report_saved, Toast.LENGTH_SHORT).show();
                             }
                         } catch (IOException e) {
-                            Toast.makeText(requireContext(), "Ошибка сохранения: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                            Toast.makeText(requireContext(), getString(R.string.order_save_error_detailed, e.getMessage()), Toast.LENGTH_LONG).show();
                         } finally {
                             pendingExportReport = null;
                         }
@@ -218,6 +222,43 @@ public class OrdersFragment extends Fragment {
             totalRevenue += order.getTotalPrice();
         }
 
+        // Пункт: данные для диаграммы «Выручка по дням» — группируем по дате приёмки.
+        java.util.TreeMap<String, Float> revenueByDaySorted = new java.util.TreeMap<>();
+        SimpleDateFormat dayKeyFormat = new SimpleDateFormat("yyyyMMdd", Locale.getDefault());
+        SimpleDateFormat dayLabelFormat = new SimpleDateFormat("dd.MM", Locale.getDefault());
+        java.util.Map<String, String> dayKeyToLabel = new java.util.HashMap<>();
+        for (OrderWithItems order : filteredOrders) {
+            Date created = new Date(order.order.getCreatedAt());
+            String key = dayKeyFormat.format(created);
+            dayKeyToLabel.put(key, dayLabelFormat.format(created));
+            float current = revenueByDaySorted.containsKey(key) ? revenueByDaySorted.get(key) : 0f;
+            revenueByDaySorted.put(key, current + (float) order.getTotalPrice());
+        }
+        java.util.List<String> revenueDayLabels = new java.util.ArrayList<>();
+        java.util.List<Float> revenueDayValues = new java.util.ArrayList<>();
+        for (java.util.Map.Entry<String, Float> entry : revenueByDaySorted.entrySet()) {
+            revenueDayLabels.add(dayKeyToLabel.get(entry.getKey()));
+            revenueDayValues.add(entry.getValue());
+        }
+
+        // Пункт: данные для диаграммы «Заказы по статусам».
+        int[] statusCounts = new int[5];
+        for (OrderWithItems order : filteredOrders) {
+            int status = order.order.getStatus();
+            if (status >= 0 && status < statusCounts.length) statusCounts[status]++;
+        }
+        java.util.List<String> statusLabels = new java.util.ArrayList<>();
+        java.util.List<Float> statusValues = new java.util.ArrayList<>();
+        java.util.List<Integer> statusColors = new java.util.ArrayList<>();
+        int[] statusColorRes = new int[]{R.color.status_new, R.color.status_in_progress,
+                R.color.status_waiting, R.color.status_ready, R.color.status_issued};
+        for (int status = 0; status < statusCounts.length; status++) {
+            if (statusCounts[status] <= 0) continue;
+            statusLabels.add(Order.getStatusText(requireContext(), status));
+            statusValues.add((float) statusCounts[status]);
+            statusColors.add(androidx.core.content.ContextCompat.getColor(requireContext(), statusColorRes[status]));
+        }
+
         StringBuilder sb = new StringBuilder();
         sb.append(getString(R.string.shift_report_header)).append("\n\n");
         sb.append(getString(R.string.shift_report_period, formatTime(startTime), formatTime(endTime))).append("\n\n");
@@ -231,6 +272,12 @@ public class OrdersFragment extends Fragment {
                     order.order.getId(),
                     order.order.getClientName(),
                     String.format("%.0f ₽", order.getTotalPrice()))).append("\n");
+            // Пункт 3: дата приёмки (создания) заказа
+            sb.append(getString(R.string.shift_report_order_created, formatTime(order.order.getCreatedAt()))).append("\n");
+            // Пункт 10: дата последней смены статуса заказа
+            sb.append(getString(R.string.shift_report_order_status_changed,
+                    Order.getStatusText(requireContext(), order.order.getStatus()),
+                    formatTime(order.order.getStatusChangedAt()))).append("\n");
             String problem = order.order.getProblem();
             if (problem != null && !problem.trim().isEmpty()) {
                 sb.append(getString(R.string.shift_report_order_problem, problem.trim())).append("\n");
@@ -281,40 +328,163 @@ public class OrdersFragment extends Fragment {
             payoutSb.append(getString(R.string.shift_report_owner_share,
                     String.format("%.0f ₽", result.ownerTotal))).append("\n");
 
+            // Пункт: данные для диаграммы «Выплаты по сотрудникам» (+ доля владельца).
+            java.util.List<String> payoutLabels = new java.util.ArrayList<>();
+            java.util.List<Float> payoutValues = new java.util.ArrayList<>();
+            for (java.util.Map.Entry<Integer, Double> entry : result.employeeTotals.entrySet()) {
+                String name = idToName.get(entry.getKey());
+                if (name == null) name = getString(R.string.employee_none);
+                payoutLabels.add(name);
+                payoutValues.add(entry.getValue().floatValue());
+            }
+            if (result.ownerTotal > 0) {
+                payoutLabels.add(getString(R.string.chart_owner_label));
+                payoutValues.add((float) result.ownerTotal);
+            }
+
             java.util.List<com.fixlist.data.database.entity.CashOperation> allCashOps =
                     com.fixlist.data.database.AppDatabase.getInstance(requireContext())
                             .cashOperationDao().getAllSync();
-            java.util.List<com.fixlist.data.database.entity.CashOperation> periodCashOps = new java.util.ArrayList<>();
+            java.util.List<com.fixlist.data.database.entity.CashOperation> periodWithdrawals = new java.util.ArrayList<>();
+            java.util.List<com.fixlist.data.database.entity.CashOperation> periodDeposits = new java.util.ArrayList<>();
             double totalWithdrawn = 0;
+            double totalDeposited = 0;
             for (com.fixlist.data.database.entity.CashOperation op : allCashOps) {
                 if (op.getTimestamp() >= startTime && op.getTimestamp() <= endTime) {
-                    periodCashOps.add(op);
-                    totalWithdrawn += op.getAmount();
+                    if (op.isDeposit()) {
+                        periodDeposits.add(op);
+                        totalDeposited += op.getAmount();
+                    } else {
+                        periodWithdrawals.add(op);
+                        totalWithdrawn += op.getAmount();
+                    }
                 }
             }
+            // Пункт 4: изъятия
             payoutSb.append("\n").append(getString(R.string.shift_report_withdrawals_title)).append("\n");
-            if (periodCashOps.isEmpty()) {
+            if (periodWithdrawals.isEmpty()) {
                 payoutSb.append(getString(R.string.shift_report_no_withdrawals)).append("\n");
             } else {
-                for (com.fixlist.data.database.entity.CashOperation op : periodCashOps) {
+                for (com.fixlist.data.database.entity.CashOperation op : periodWithdrawals) {
                     payoutSb.append(getString(R.string.shift_report_withdrawal_line,
+                            formatTime(op.getTimestamp()),
                             String.format("%.0f ₽", op.getAmount()), op.getDescription())).append("\n");
                 }
                 payoutSb.append(getString(R.string.shift_report_withdrawals_total,
                         String.format("%.0f ₽", totalWithdrawn))).append("\n");
             }
+            // Пункт 4: внесения (пополнения кассы)
+            payoutSb.append("\n").append(getString(R.string.shift_report_deposits_title)).append("\n");
+            if (periodDeposits.isEmpty()) {
+                payoutSb.append(getString(R.string.shift_report_no_deposits)).append("\n");
+            } else {
+                for (com.fixlist.data.database.entity.CashOperation op : periodDeposits) {
+                    payoutSb.append(getString(R.string.shift_report_withdrawal_line,
+                            formatTime(op.getTimestamp()),
+                            String.format("%.0f ₽", op.getAmount()), op.getDescription())).append("\n");
+                }
+                payoutSb.append(getString(R.string.shift_report_deposits_total,
+                        String.format("%.0f ₽", totalDeposited))).append("\n");
+            }
+
+            // Пункты 5 и 12: журнал событий за период (склад, клиенты, касса, статусы заказов)
+            // с точным временем каждого изменения.
+            java.util.List<com.fixlist.data.database.entity.HistoryLog> events =
+                    com.fixlist.data.database.AppDatabase.getInstance(requireContext())
+                            .historyLogDao().getInRangeSync(startTime, endTime);
+            payoutSb.append("\n").append(getString(R.string.shift_report_events_title)).append("\n");
+            if (events.isEmpty()) {
+                payoutSb.append(getString(R.string.shift_report_no_events)).append("\n");
+            } else {
+                for (com.fixlist.data.database.entity.HistoryLog event : events) {
+                    payoutSb.append(getString(R.string.shift_report_event_line,
+                            formatTime(event.getTimestamp()),
+                            describeHistoryEvent(event))).append("\n");
+                }
+            }
 
             if (!isAdded()) return;
             requireActivity().runOnUiThread(() -> {
                 final String report = sb.toString() + payoutSb;
-                showShiftReportDialog(report);
+                showShiftReportDialog(report, revenueDayLabels, revenueDayValues,
+                        statusLabels, statusValues, statusColors,
+                        payoutLabels, payoutValues);
             });
         }).start();
     }
 
-    private void showShiftReportDialog(String report) {
+    /** Человекочитаемое описание события истории для отчёта (пункты 5 и 12). */
+    private String describeHistoryEvent(com.fixlist.data.database.entity.HistoryLog event) {
+        String categoryLabel;
+        switch (event.getCategory()) {
+            case com.fixlist.data.database.entity.HistoryLog.CATEGORY_PART:
+                categoryLabel = getString(R.string.shift_report_event_category_part);
+                break;
+            case com.fixlist.data.database.entity.HistoryLog.CATEGORY_CLIENT:
+                categoryLabel = getString(R.string.shift_report_event_category_client);
+                break;
+            case com.fixlist.data.database.entity.HistoryLog.CATEGORY_CASH:
+                categoryLabel = getString(R.string.shift_report_event_category_cash);
+                break;
+            case com.fixlist.data.database.entity.HistoryLog.CATEGORY_ORDER:
+                categoryLabel = getString(R.string.shift_report_event_category_order);
+                break;
+            default:
+                categoryLabel = event.getCategory();
+        }
+
+        String actionLabel;
+        switch (event.getAction()) {
+            case com.fixlist.data.database.entity.HistoryLog.ACTION_ADD:
+                actionLabel = getString(R.string.shift_report_event_action_add);
+                break;
+            case com.fixlist.data.database.entity.HistoryLog.ACTION_EDIT:
+                actionLabel = getString(R.string.shift_report_event_action_edit);
+                break;
+            case com.fixlist.data.database.entity.HistoryLog.ACTION_DELETE:
+                actionLabel = getString(R.string.shift_report_event_action_delete);
+                break;
+            case com.fixlist.data.database.entity.HistoryLog.ACTION_STATUS_CHANGE:
+                actionLabel = getString(R.string.shift_report_event_action_status_change);
+                break;
+            default:
+                actionLabel = event.getAction();
+        }
+
+        return categoryLabel + " — " + actionLabel + ": " + event.getDescription();
+    }
+
+    private void showShiftReportDialog(String report,
+                                        java.util.List<String> revenueDayLabels, java.util.List<Float> revenueDayValues,
+                                        java.util.List<String> statusLabels, java.util.List<Float> statusValues,
+                                        java.util.List<Integer> statusColors,
+                                        java.util.List<String> payoutLabels, java.util.List<Float> payoutValues) {
+        View view = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_shift_report, null);
+
+        String noDataMessage = getString(R.string.shift_report_chart_no_data);
+        int orangeColor = androidx.core.content.ContextCompat.getColor(requireContext(), R.color.orange);
+        int chartTextColor = androidx.core.content.ContextCompat.getColor(requireContext(), R.color.stat_text_primary);
+
+        com.fixlist.ui.charts.BarChartView chartRevenue = view.findViewById(R.id.chart_revenue_by_day);
+        chartRevenue.setTextColor(chartTextColor);
+        chartRevenue.setEmptyMessage(noDataMessage);
+        chartRevenue.setData(revenueDayLabels, revenueDayValues, orangeColor);
+
+        com.fixlist.ui.charts.PieChartView chartStatus = view.findViewById(R.id.chart_orders_by_status);
+        chartStatus.setTextColor(chartTextColor);
+        chartStatus.setEmptyMessage(noDataMessage);
+        chartStatus.setData(statusLabels, statusValues, statusColors);
+
+        com.fixlist.ui.charts.BarChartView chartPayouts = view.findViewById(R.id.chart_payouts_by_employee);
+        chartPayouts.setTextColor(chartTextColor);
+        chartPayouts.setEmptyMessage(noDataMessage);
+        chartPayouts.setData(payoutLabels, payoutValues, orangeColor);
+
+        TextView tvReportText = view.findViewById(R.id.tv_shift_report_text);
+        tvReportText.setText(report);
+
         new AlertDialog.Builder(requireContext())
-                .setMessage(report)
+                .setView(view)
                 .setPositiveButton(R.string.action_cancel, null)
                 .setNeutralButton(R.string.action_export, (dialog, which) -> {
                     exportReport(report);
@@ -381,7 +551,7 @@ public class OrdersFragment extends Fragment {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad / 2, pad, 0);
 
-        final double[] balanceHolder = {currentPaidTotal - currentWithdrawn};
+        final double[] balanceHolder = {currentPaidTotal + currentCashOpsNet};
         TextView balanceView = new TextView(requireContext());
         balanceView.setText(getString(R.string.cash_balance, balanceHolder[0]));
         balanceView.setTextSize(18);
@@ -412,8 +582,9 @@ public class OrdersFragment extends Fragment {
                 row.setPadding(0, pad / 4, 0, pad / 4);
 
                 TextView opText = new TextView(requireContext());
+                String sign = op.isDeposit() ? "+" : "\u2212";
                 opText.setText(getString(R.string.cash_operation_line,
-                        op.getDescription(), op.getAmount(), df.format(op.getTimestamp())));
+                        op.getDescription(), sign + String.format("%.0f ₽", op.getAmount()), df.format(op.getTimestamp())));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
                 opText.setLayoutParams(lp);
@@ -422,9 +593,10 @@ public class OrdersFragment extends Fragment {
                 android.widget.ImageView btnDelete = new android.widget.ImageView(requireContext());
                 btnDelete.setImageResource(android.R.drawable.ic_menu_delete);
                 btnDelete.setOnClickListener(v -> {
-                    // Удаляем сразу и из БД, и из открытого списка — без ожидания переоткрытия диалога
+                    // Удаляем сразу и из БД, и из открытого списка — без ожидания переоткрытия диалога.
+                    // Отменяем эффект операции: для изъятия прибавляем к балансу, для внесения — вычитаем.
                     operationsList.removeView(row);
-                    balanceHolder[0] += op.getAmount();
+                    balanceHolder[0] -= op.getSignedAmount();
                     balanceView.setText(getString(R.string.cash_balance, balanceHolder[0]));
                     empty.setVisibility(operationsList.getChildCount() == 0 ? View.VISIBLE : View.GONE);
                     deleteCashOperation(op);
@@ -494,6 +666,20 @@ public class OrdersFragment extends Fragment {
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         form.setPadding(pad, pad / 2, pad, 0);
 
+        // Пункт 4: выбор типа операции — изъятие или внесение (пополнение) кассы
+        android.widget.RadioGroup radioGroup = new android.widget.RadioGroup(requireContext());
+        radioGroup.setOrientation(android.widget.RadioGroup.HORIZONTAL);
+        android.widget.RadioButton radioWithdrawal = new android.widget.RadioButton(requireContext());
+        radioWithdrawal.setId(View.generateViewId());
+        radioWithdrawal.setText(R.string.cash_type_withdrawal);
+        radioWithdrawal.setChecked(true);
+        android.widget.RadioButton radioDeposit = new android.widget.RadioButton(requireContext());
+        radioDeposit.setId(View.generateViewId());
+        radioDeposit.setText(R.string.cash_type_deposit);
+        radioGroup.addView(radioWithdrawal);
+        radioGroup.addView(radioDeposit);
+        form.addView(radioGroup);
+
         EditText editAmount = new EditText(requireContext());
         editAmount.setHint(R.string.cash_amount_hint);
         editAmount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
@@ -525,11 +711,12 @@ public class OrdersFragment extends Fragment {
                 editDescription.setError(getString(R.string.cash_description_required));
                 return;
             }
-            CashOperation op = new CashOperation(amount, description);
+            int type = radioDeposit.isChecked() ? CashOperation.TYPE_DEPOSIT : CashOperation.TYPE_WITHDRAWAL;
+            CashOperation op = new CashOperation(amount, description, type);
             new Thread(() -> com.fixlist.data.database.AppDatabase
                     .getInstance(requireContext()).cashOperationDao().insert(op)).start();
             com.fixlist.utils.HistoryLogger.logCashAdded(requireContext(),
-                    description + " — " + String.format("%.0f ₽", amount));
+                    (op.isDeposit() ? "+" : "\u2212") + String.format("%.0f ₽", amount) + " — " + description);
             dialog.dismiss();
         }));
 
@@ -540,13 +727,13 @@ public class OrdersFragment extends Fragment {
         new Thread(() -> com.fixlist.data.database.AppDatabase
                 .getInstance(requireContext()).cashOperationDao().delete(op)).start();
         com.fixlist.utils.HistoryLogger.logCashDeleted(requireContext(),
-                op.getDescription() + " — " + String.format("%.0f ₽", op.getAmount()));
+                (op.isDeposit() ? "+" : "\u2212") + String.format("%.0f ₽", op.getAmount()) + " — " + op.getDescription());
         Toast.makeText(requireContext(), R.string.cash_operation_deleted, Toast.LENGTH_SHORT).show();
     }
 
     private void updateCashDisplay() {
         if (statCash == null) return;
-        double balance = currentPaidTotal - currentWithdrawn;
+        double balance = currentPaidTotal + currentCashOpsNet;
         statCash.setText(getString(R.string.stat_cash, balance));
     }
 
@@ -695,9 +882,9 @@ public class OrdersFragment extends Fragment {
         });
 
         com.fixlist.data.database.AppDatabase.getInstance(requireContext())
-                .cashOperationDao().getTotalWithdrawn()
-                .observe(getViewLifecycleOwner(), withdrawn -> {
-                    currentWithdrawn = withdrawn != null ? withdrawn : 0;
+                .cashOperationDao().getNetCashOperations()
+                .observe(getViewLifecycleOwner(), net -> {
+                    currentCashOpsNet = net != null ? net : 0;
                     updateCashDisplay();
                 });
     }
@@ -771,10 +958,10 @@ public class OrdersFragment extends Fragment {
                 EditText editMileage = container.findViewById(R.id.edit_auto_mileage);
                 EditText editWorkType = container.findViewById(R.id.edit_auto_work_type);
 
-                if (editModel != null) editModel.setText(extractValue(device, "Марка:"));
+                if (editModel != null) editModel.setText(extractValueBilingual(device, "Марка:", "Model:"));
                 if (editVin != null) editVin.setText(extractValue(device, "VIN:"));
-                if (editPlate != null) editPlate.setText(extractValue(device, "Гос.номер:"));
-                if (editMileage != null) editMileage.setText(extractValue(device, "Пробег:"));
+                if (editPlate != null) editPlate.setText(extractValueBilingual(device, "Гос.номер:", "Plate:"));
+                if (editMileage != null) editMileage.setText(extractValueBilingual(device, "Пробег:", "Mileage:"));
                 if (editWorkType != null) editWorkType.setText(problem);
                 break;
 
@@ -785,11 +972,11 @@ public class OrdersFragment extends Fragment {
                 EditText editStain = container.findViewById(R.id.edit_laundry_stain);
                 EditText editUrgency = container.findViewById(R.id.edit_laundry_urgency);
 
-                if (editItem != null) editItem.setText(extractValue(device, "Тип:"));
-                if (editQuantity != null) editQuantity.setText(extractValue(device, "Кол-во:"));
-                if (editFabric != null) editFabric.setText(extractValue(device, "Ткань:"));
-                if (editStain != null) editStain.setText(extractValue(problem, "Загрязнение:"));
-                if (editUrgency != null) editUrgency.setText(extractValue(problem, "Срочность:"));
+                if (editItem != null) editItem.setText(extractValueBilingual(device, "Тип:", "Type:"));
+                if (editQuantity != null) editQuantity.setText(extractValueBilingual(device, "Кол-во:", "Qty:"));
+                if (editFabric != null) editFabric.setText(extractValueBilingual(device, "Ткань:", "Fabric:"));
+                if (editStain != null) editStain.setText(extractValueBilingual(problem, "Загрязнение:", "Stain:"));
+                if (editUrgency != null) editUrgency.setText(extractValueBilingual(problem, "Срочность:", "Urgency:"));
                 break;
 
             case "tailoring":
@@ -799,11 +986,11 @@ public class OrdersFragment extends Fragment {
                 EditText editMaterial = container.findViewById(R.id.edit_tailor_material);
                 EditText editDescription = container.findViewById(R.id.edit_tailor_description);
 
-                if (editTailorItem != null) editTailorItem.setText(extractValue(device, "Тип:"));
-                if (editSize != null) editSize.setText(extractValue(device, "Размер:"));
-                if (editService != null) editService.setText(extractValue(problem, "Услуга:"));
-                if (editMaterial != null) editMaterial.setText(extractValue(device, "Материал:"));
-                if (editDescription != null) editDescription.setText(extractValue(problem, "Описание:"));
+                if (editTailorItem != null) editTailorItem.setText(extractValueBilingual(device, "Тип:", "Type:"));
+                if (editSize != null) editSize.setText(extractValueBilingual(device, "Размер:", "Size:"));
+                if (editService != null) editService.setText(extractValueBilingual(problem, "Услуга:", "Service:"));
+                if (editMaterial != null) editMaterial.setText(extractValueBilingual(device, "Материал:", "Material:"));
+                if (editDescription != null) editDescription.setText(extractValueBilingual(problem, "Описание:", "Description:"));
                 break;
 
             default:
@@ -813,6 +1000,53 @@ public class OrdersFragment extends Fragment {
                 if (editProblem != null) editProblem.setText(problem);
                 break;
         }
+    }
+
+    /**
+     * Пункт 1: применяет шаблон к форме заказа. Переиспользует {@link #fillBusinessFields}
+     * (тот же код, что заполняет поля при редактировании заказа) — так подстановка
+     * корректно работает для любого текущего типа бизнеса (авто, химчистка, ателье и т.д.),
+     * без дублирования парсинга полей под каждый тип.
+     */
+    private void applyTemplateToForm(ViewGroup businessFieldsContainer, String businessType,
+                                      com.fixlist.data.database.entity.OrderTemplate template,
+                                      EditText editWorkPrice) {
+        Order templateAsOrder = new Order();
+        templateAsOrder.setDeviceInfo(template.getDeviceType());
+        templateAsOrder.setProblem(template.getDescription());
+        fillBusinessFields(businessType, businessFieldsContainer, templateAsOrder);
+        if (template.getWorkPrice() > 0) {
+            editWorkPrice.setText(formatAmountForInput(template.getWorkPrice()));
+        }
+        Toast.makeText(requireContext(), R.string.order_template_applied, Toast.LENGTH_SHORT).show();
+    }
+
+    /** Показывает список сохранённых шаблонов для выбора и применяет выбранный к форме. */
+    private void showTemplatePickerDialog(ViewGroup businessFieldsContainer, String businessType,
+                                           EditText editWorkPrice) {
+        new Thread(() -> {
+            List<com.fixlist.data.database.entity.OrderTemplate> templates =
+                    com.fixlist.data.database.AppDatabase.getInstance(requireContext())
+                            .orderTemplateDao().getAllSync();
+            if (!isAdded()) return;
+            requireActivity().runOnUiThread(() -> {
+                if (templates.isEmpty()) {
+                    Toast.makeText(requireContext(), R.string.order_template_picker_empty, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                CharSequence[] names = new CharSequence[templates.size()];
+                for (int i = 0; i < templates.size(); i++) {
+                    names[i] = templates.get(i).getName();
+                }
+                new AlertDialog.Builder(requireContext())
+                        .setTitle(R.string.order_template_picker_title)
+                        .setItems(names, (d, which) ->
+                                applyTemplateToForm(businessFieldsContainer, businessType,
+                                        templates.get(which), editWorkPrice))
+                        .setNegativeButton(R.string.action_cancel, null)
+                        .show();
+            });
+        }).start();
     }
 
     /**
@@ -827,7 +1061,26 @@ public class OrdersFragment extends Fragment {
     }
 
     /**
+     * Языко-независимое извлечение поля: старые заказы могли быть сохранены с меткой
+     * на русском, новые — с меткой на текущем языке интерфейса (см. {@link #saveBusinessFields}).
+     * Проверяем оба варианта, чтобы данные корректно читались независимо от того,
+     * на каком языке был выбран интерфейс в момент сохранения заказа.
+     */
+    private String extractValueBilingual(String text, String ruKey, String enKey) {
+        String value = extractValue(text, ruKey);
+        if (!value.isEmpty()) return value;
+        return extractValue(text, enKey);
+    }
+
+    /**
      * Сохраняет данные из динамических полей в Order.
+     *
+     * Пункт 11: метки ("Марка:", "VIN:" и т.п.) теперь берутся из строковых
+     * ресурсов и пишутся на текущем языке интерфейса, а не всегда на русском.
+     * VIN не локализуется — обозначение одинаковое в обоих языках.
+     * Чтение (см. {@link #extractValueBilingual}) уже давно умеет распознавать
+     * как русский, так и английский вариант метки, поэтому старые заказы,
+     * сохранённые ещё до этого исправления, продолжат читаться корректно.
      */
     private void saveBusinessFields(String businessType, ViewGroup container, Order order) {
         switch (businessType) {
@@ -838,10 +1091,10 @@ public class OrdersFragment extends Fragment {
                 EditText editMileage = container.findViewById(R.id.edit_auto_mileage);
                 EditText editWorkType = container.findViewById(R.id.edit_auto_work_type);
 
-                String device = "Марка: " + getTrimmedText(editModel) +
+                String device = getString(R.string.label_order_model) + " " + getTrimmedText(editModel) +
                         ", VIN: " + getTrimmedText(editVin) +
-                        ", Гос.номер: " + getTrimmedText(editPlate) +
-                        ", Пробег: " + getTrimmedText(editMileage);
+                        ", " + getString(R.string.label_order_plate) + " " + getTrimmedText(editPlate) +
+                        ", " + getString(R.string.label_order_mileage) + " " + getTrimmedText(editMileage);
                 order.setDeviceInfo(device);
                 order.setProblem(getTrimmedText(editWorkType));
                 break;
@@ -853,11 +1106,11 @@ public class OrdersFragment extends Fragment {
                 EditText editStain = container.findViewById(R.id.edit_laundry_stain);
                 EditText editUrgency = container.findViewById(R.id.edit_laundry_urgency);
 
-                device = "Тип: " + getTrimmedText(editItem) +
-                        ", Кол-во: " + getTrimmedText(editQuantity) +
-                        ", Ткань: " + getTrimmedText(editFabric);
-                String problem = "Загрязнение: " + getTrimmedText(editStain) +
-                        ", Срочность: " + getTrimmedText(editUrgency);
+                device = getString(R.string.label_order_type) + " " + getTrimmedText(editItem) +
+                        ", " + getString(R.string.label_order_qty) + " " + getTrimmedText(editQuantity) +
+                        ", " + getString(R.string.label_order_fabric) + " " + getTrimmedText(editFabric);
+                String problem = getString(R.string.label_order_stain) + " " + getTrimmedText(editStain) +
+                        ", " + getString(R.string.label_order_urgency_colon) + " " + getTrimmedText(editUrgency);
                 order.setDeviceInfo(device);
                 order.setProblem(problem);
                 break;
@@ -869,11 +1122,11 @@ public class OrdersFragment extends Fragment {
                 EditText editMaterial = container.findViewById(R.id.edit_tailor_material);
                 EditText editDescription = container.findViewById(R.id.edit_tailor_description);
 
-                device = "Тип: " + getTrimmedText(editTailorItem) +
-                        ", Размер: " + getTrimmedText(editSize) +
-                        ", Материал: " + getTrimmedText(editMaterial);
-                problem = "Услуга: " + getTrimmedText(editService) +
-                        ", Описание: " + getTrimmedText(editDescription);
+                device = getString(R.string.label_order_type) + " " + getTrimmedText(editTailorItem) +
+                        ", " + getString(R.string.label_order_size) + " " + getTrimmedText(editSize) +
+                        ", " + getString(R.string.label_order_material) + " " + getTrimmedText(editMaterial);
+                problem = getString(R.string.label_order_service) + " " + getTrimmedText(editService) +
+                        ", " + getString(R.string.label_order_description) + " " + getTrimmedText(editDescription);
                 order.setDeviceInfo(device);
                 order.setProblem(problem);
                 break;
@@ -941,16 +1194,19 @@ public class OrdersFragment extends Fragment {
         return employees.get(pos - 1).getId();
     }
 
-    private void setupClientPhoneAutocomplete(AutoCompleteTextView editClientPhone, EditText editClientName) {
+    private void setupClientPhoneAutocomplete(AutoCompleteTextView editClientPhone, EditText editClientName,
+                                               LinearLayout containerExtraPhones, android.widget.CheckBox checkboxConsent) {
         new Thread(() -> {
             List<Client> clients = com.fixlist.data.database.AppDatabase
                     .getInstance(requireContext()).clientDao().getAllClientsSync();
             List<String> phones = new ArrayList<>();
             Map<String, String> phoneToName = new HashMap<>();
+            Map<String, Client> phoneToClient = new HashMap<>();
             for (Client c : clients) {
                 if (c.getPhone() != null && !c.getPhone().isEmpty()) {
                     phones.add(c.getPhone());
                     phoneToName.put(c.getPhone(), c.getName());
+                    phoneToClient.put(c.getPhone(), c);
                 }
             }
             if (!isAdded()) return;
@@ -997,8 +1253,58 @@ public class OrdersFragment extends Fragment {
                     if (name != null && getTrimmedText(editClientName).isEmpty()) {
                         editClientName.setText(name);
                     }
+                    // Пункт: при выборе существующего клиента из подсказок сразу
+                    // подтягиваем его доп. номера и отметку согласия, чтобы не
+                    // приходилось отдельно открывать раздел "Клиенты".
+                    Client existing = phoneToClient.get(selectedPhone);
+                    if (existing != null) {
+                        containerExtraPhones.removeAllViews();
+                        for (String extra : existing.getExtraPhonesList()) {
+                            com.fixlist.utils.ClientFormHelper.addExtraPhoneRow(requireContext(), containerExtraPhones, extra);
+                        }
+                        checkboxConsent.setChecked(existing.isConsentObtained());
+                    }
                 });
             });
+        }).start();
+    }
+
+    /**
+     * Пункт: после сохранения заказа переносит доп. номера телефонов и отметку
+     * согласия, введённые прямо в форме заказа, на связанную запись Client —
+     * ту же самую, которую (при отсутствии) уже создаёт OrderViewModel.insertOrder().
+     * Не блокирует UI — выполняется в фоновом потоке уже после того, как заказ
+     * успешно сохранён.
+     */
+    private void syncClientExtras(String phone, List<String> extraPhones, boolean consentObtained) {
+        if (phone == null || phone.trim().isEmpty()) return;
+        new Thread(() -> {
+            com.fixlist.data.database.dao.ClientDao clientDao =
+                    com.fixlist.data.database.AppDatabase.getInstance(requireContext()).clientDao();
+            Client client = clientDao.findByPhone(phone.trim());
+            if (client == null) return; // клиент должен был уже быть создан при сохранении заказа
+
+            List<String> extraPhonesBefore = client.getExtraPhonesList();
+            boolean consentBefore = client.isConsentObtained();
+
+            client.setExtraPhonesList(extraPhones);
+            client.setConsentObtained(consentObtained);
+            if (consentObtained && !consentBefore) {
+                client.setConsentDate(System.currentTimeMillis());
+            } else if (!consentObtained) {
+                client.setConsentDate(null);
+            }
+            clientDao.updateClient(client);
+
+            // Пункт 4 (доп. правка): такая же запись в историю изменений, как при
+            // редактировании клиента напрямую в разделе "Клиенты" — только если
+            // доп. номера или согласие реально поменялись, чтобы не плодить
+            // повторяющиеся записи при каждом сохранении заказа без изменений.
+            boolean extraPhonesChanged = !new java.util.HashSet<>(extraPhonesBefore).equals(new java.util.HashSet<>(extraPhones));
+            boolean consentChanged = consentBefore != consentObtained;
+            if (extraPhonesChanged || consentChanged) {
+                HistoryLogger.logClientEdited(requireContext(), client.getName());
+            }
         }).start();
     }
 
@@ -1012,35 +1318,53 @@ public class OrdersFragment extends Fragment {
         EditText editClientName = form.findViewById(R.id.edit_text_client_name);
         AutoCompleteTextView editClientPhone = form.findViewById(R.id.edit_text_client_phone);
         PhoneNumberFormatter.attach(editClientPhone);
-        setupClientPhoneAutocomplete(editClientPhone, editClientName);
+
+        // Пункт: доп. номер(а) телефона и согласие на обработку данных клиента —
+        // прямо в форме заказа (переиспользуем ту же логику, что и в форме клиента).
+        LinearLayout containerExtraPhonesOrder = form.findViewById(R.id.container_extra_phones);
+        com.google.android.material.button.MaterialButton btnAddExtraPhoneOrder = form.findViewById(R.id.btn_add_extra_phone);
+        btnAddExtraPhoneOrder.setOnClickListener(v ->
+                com.fixlist.utils.ClientFormHelper.addExtraPhoneRow(requireContext(), containerExtraPhonesOrder, ""));
+
+        android.widget.CheckBox checkboxConsentOrder = form.findViewById(R.id.checkbox_client_consent);
+        android.widget.ImageButton btnConsentInfoOrder = form.findViewById(R.id.btn_client_consent_info);
+        btnConsentInfoOrder.setOnClickListener(v -> new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.client_consent_policy_title)
+                .setMessage(R.string.client_consent_policy_text)
+                .setPositiveButton(android.R.string.ok, null)
+                .show());
+
+        setupClientPhoneAutocomplete(editClientPhone, editClientName, containerExtraPhonesOrder, checkboxConsentOrder);
         Spinner spinnerStatus = form.findViewById(R.id.spinner_order_status);
         Spinner spinnerPaymentStatus = form.findViewById(R.id.spinner_payment_status);
         Spinner spinnerReceivedBy = form.findViewById(R.id.spinner_received_by);
         Spinner spinnerCompletedBy = form.findViewById(R.id.spinner_completed_by);
         EditText editWorkPrice = form.findViewById(R.id.edit_text_work_price);
-        android.widget.ImageView imagePhoto = form.findViewById(R.id.image_order_photo);
+        HorizontalScrollView scrollOrderPhotos = form.findViewById(R.id.scroll_order_photos);
+        LinearLayout containerOrderPhotos = form.findViewById(R.id.container_order_photos);
         MaterialButton btnAttachPhoto = form.findViewById(R.id.btn_attach_photo);
 
         // ✅ Контейнер для динамических полей
         ViewGroup containerBusinessFields = form.findViewById(R.id.container_business_fields);
 
-        currentPhotoImageView = imagePhoto;
-        pendingPhotoPath = null;
+        pendingPhotos.clear();
+        originalPhotosAtDialogOpen = new ArrayList<>();
 
-        MaterialButton btnRemovePhoto = form.findViewById(R.id.btn_remove_photo);
-        currentBtnRemovePhoto = btnRemovePhoto;
+        onPhotosChanged = () -> {
+            renderPhotoThumbnails(containerOrderPhotos, pendingPhotos, path -> {
+                // Ещё не сохранённое фото этой же сессии — удаляем с диска сразу;
+                // уже сохранённое фото заказа удалится только после успешного Save
+                // (см. ниже, сравнение с originalPhotosAtDialogOpen).
+                if (!originalPhotosAtDialogOpen.contains(path)) {
+                    com.fixlist.utils.PhotoStorageHelper.delete(path);
+                }
+                pendingPhotos.remove(path);
+                onPhotosChanged.run();
+            });
+            scrollOrderPhotos.setVisibility(pendingPhotos.isEmpty() ? View.GONE : View.VISIBLE);
+        };
 
         btnAttachPhoto.setOnClickListener(v -> photoPickerLauncher.launch("image/*"));
-
-        if (btnRemovePhoto != null) {
-            btnRemovePhoto.setOnClickListener(v -> {
-                pendingPhotoPath = null;
-                imagePhoto.setImageURI(null);
-                imagePhoto.setVisibility(View.GONE);
-                btnRemovePhoto.setVisibility(View.GONE);
-                Toast.makeText(requireContext(), getString(R.string.order_photo_deleted), Toast.LENGTH_SHORT).show();
-            });
-        }
 
         ArrayAdapter<CharSequence> statusAdapter = ArrayAdapter.createFromResource(
                 requireContext(),
@@ -1062,6 +1386,12 @@ public class OrdersFragment extends Fragment {
         // ✅ Загружаем динамические поля
         setupBusinessFields(containerBusinessFields, order);
 
+        // Пункт 1: кнопка «Создать из шаблона» — заполняет устройство/тип, описание
+        // и стоимость работы из выбранного шаблона; дальше поля можно редактировать.
+        com.google.android.material.button.MaterialButton btnUseTemplate = form.findViewById(R.id.btn_use_template);
+        btnUseTemplate.setOnClickListener(v ->
+                showTemplatePickerDialog(containerBusinessFields, getBusinessType(), editWorkPrice));
+
         boolean isEdit = (order != null);
         if (isEdit) {
             editClientName.setText(order.getClientName());
@@ -1069,26 +1399,36 @@ public class OrdersFragment extends Fragment {
             spinnerStatus.setSelection(order.getStatus());
             spinnerPaymentStatus.setSelection(order.getPaymentStatus());
             if (order.getWorkPrice() > 0) editWorkPrice.setText(String.valueOf((int) order.getWorkPrice()));
-            if (order.getPhotoPath() != null) {
-                pendingPhotoPath = order.getPhotoPath();
-                imagePhoto.setImageURI(android.net.Uri.fromFile(new java.io.File(order.getPhotoPath())));
-                imagePhoto.setVisibility(View.VISIBLE);
-                if (currentBtnRemovePhoto != null) {
-                    currentBtnRemovePhoto.setVisibility(View.VISIBLE);
-                }
+            pendingPhotos.addAll(order.getPhotoPathsList());
+            originalPhotosAtDialogOpen = new ArrayList<>(pendingPhotos);
+
+            // Пункт: подтягиваем доп. номера и отметку согласия уже существующего
+            // клиента этого заказа, чтобы их можно было сразу видеть/править здесь.
+            String existingPhone = order.getClientPhone();
+            if (existingPhone != null && !existingPhone.trim().isEmpty()) {
+                new Thread(() -> {
+                    Client existing = com.fixlist.data.database.AppDatabase
+                            .getInstance(requireContext()).clientDao().findByPhone(existingPhone.trim());
+                    if (existing == null || !isAdded()) return;
+                    requireActivity().runOnUiThread(() -> {
+                        containerExtraPhonesOrder.removeAllViews();
+                        for (String extra : existing.getExtraPhonesList()) {
+                            com.fixlist.utils.ClientFormHelper.addExtraPhoneRow(requireContext(), containerExtraPhonesOrder, extra);
+                        }
+                        checkboxConsentOrder.setChecked(existing.isConsentObtained());
+                    });
+                }).start();
             }
+            onPhotosChanged.run();
         } else {
             spinnerStatus.setSelection(0);
             spinnerPaymentStatus.setSelection(0);
         }
 
-        View partsSection = LayoutInflater.from(requireContext())
-                .inflate(R.layout.dialog_order_parts_header, null);
-        ViewGroup rootLayout = (ViewGroup) ((android.widget.ScrollView) form).getChildAt(0);
-        rootLayout.addView(partsSection);
-
-        android.widget.Button btnSelectParts = partsSection.findViewById(R.id.btn_select_parts);
-        TextView textSelectedParts = partsSection.findViewById(R.id.text_selected_parts);
+        android.widget.Button btnSelectParts = form.findViewById(R.id.btn_select_parts);
+        TextView textSelectedParts = form.findViewById(R.id.text_selected_parts);
+        EditText editManualTotal = form.findViewById(R.id.edit_text_manual_total);
+        MaterialButton btnPayrollOverride = form.findViewById(R.id.btn_payroll_override);
 
         List<OrderItem> selectedParts = new ArrayList<>();
 
@@ -1097,10 +1437,61 @@ public class OrdersFragment extends Fragment {
             updateSelectedPartsText(selectedParts, textSelectedParts);
         }
 
+        if (isEdit) {
+            if (order.getManualTotal() != null) {
+                editManualTotal.setText(formatAmountForInput(order.getManualTotal()));
+            }
+        }
+
+        // Пункт 3: ожидаемая дата/время выдачи заказа, с возможностью снять дедлайн
+        MaterialButton btnDueAt = form.findViewById(R.id.btn_due_at);
+        TextView textDueAtValue = form.findViewById(R.id.text_due_at_value);
+        final Long[] dueAtHolder = {isEdit ? order.getDueAt() : null};
+        SimpleDateFormat dueAtFormat = new SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault());
+        Runnable refreshDueAtText = () -> textDueAtValue.setText(dueAtHolder[0] != null
+                ? getString(R.string.order_due_at_set, dueAtFormat.format(new Date(dueAtHolder[0])))
+                : getString(R.string.order_due_at_not_set));
+        refreshDueAtText.run();
+        btnDueAt.setOnClickListener(v -> {
+            if (dueAtHolder[0] != null) {
+                // Дедлайн уже задан — сначала спросим, что делать, чтобы не открывать
+                // календарь незаметно поверх возможности просто убрать дедлайн.
+                new AlertDialog.Builder(requireContext())
+                        .setItems(new CharSequence[]{
+                                getString(R.string.action_edit),
+                                getString(R.string.order_due_at_clear)
+                        }, (d, which) -> {
+                            if (which == 0) {
+                                showDueAtPicker(dueAtHolder, refreshDueAtText);
+                            } else {
+                                dueAtHolder[0] = null;
+                                refreshDueAtText.run();
+                            }
+                        })
+                        .show();
+            } else {
+                showDueAtPicker(dueAtHolder, refreshDueAtText);
+            }
+        });
+
+        // Пункт 8: кнопка ручной корректировки начислений — доступна только при редактировании,
+        // когда уже понятны сотрудники и прибыль по заказу.
+        if (isEdit) {
+            btnPayrollOverride.setVisibility(View.VISIBLE);
+            btnPayrollOverride.setOnClickListener(v ->
+                    showPayrollOverrideDialog(order, selectedParts, employeesHolder[0]));
+        } else {
+            btnPayrollOverride.setVisibility(View.GONE);
+        }
+
         btnSelectParts.setOnClickListener(v -> showPartsPickerDialog(selectedParts, textSelectedParts));
 
+        // Пункт 4: добавить запчасть от руки, без привязки к остатку склада
+        android.widget.Button btnAddManualPart = form.findViewById(R.id.btn_add_manual_part);
+        btnAddManualPart.setOnClickListener(v -> showAddManualPartDialog(selectedParts, textSelectedParts));
+
         AlertDialog dialog = new AlertDialog.Builder(requireContext())
-                .setTitle(isEdit ? "Редактирование" : getString(R.string.order_create_title))
+                .setTitle(isEdit ? getString(R.string.order_edit_title) : getString(R.string.order_create_title))
                 .setView(form)
                 .setPositiveButton(R.string.order_save, null)
                 .setNegativeButton(R.string.order_cancel, (d, which) -> d.dismiss())
@@ -1119,12 +1510,27 @@ public class OrdersFragment extends Fragment {
                 clientName = getString(R.string.order_default_client_name);
             }
             String clientPhone = PhoneNumberFormatter.stripSpaces(getTrimmedText(editClientPhone));
+            List<String> extraPhonesForClient = com.fixlist.utils.ClientFormHelper.collectExtraPhones(containerExtraPhonesOrder);
+            boolean consentObtainedForClient = checkboxConsentOrder.isChecked();
             int status = spinnerStatus.getSelectedItemPosition();
             int paymentStatus = spinnerPaymentStatus.getSelectedItemPosition();
             Integer receivedById = employeeIdFromSpinner(spinnerReceivedBy, employeesHolder[0]);
             Integer completedById = employeeIdFromSpinner(spinnerCompletedBy, employeesHolder[0]);
 
+            // Пункт 2: ручной ввод общей суммы (пусто = считать автоматически)
+            String manualTotalStr = getTrimmedText(editManualTotal);
+            Double manualTotal = null;
+            if (!manualTotalStr.isEmpty()) {
+                try {
+                    manualTotal = Double.parseDouble(manualTotalStr.replace(",", "."));
+                } catch (NumberFormatException ignored) {}
+            }
+            // Пункт 4 (правка): чекбокс "Оповещён" убран из формы заказа и живёт
+            // только в окне деталей заказа — здесь его больше не трогаем, чтобы
+            // не затирать уже сохранённое значение при обычном редактировании.
+
             Runnable onSuccess = () -> {
+                syncClientExtras(clientPhone, extraPhonesForClient, consentObtainedForClient);
                 dialog.dismiss();
                 Toast.makeText(requireContext(), R.string.order_saved_success, Toast.LENGTH_SHORT).show();
             };
@@ -1137,15 +1543,26 @@ public class OrdersFragment extends Fragment {
                 order.setPaymentStatus(paymentStatus);
                 order.setReceivedByEmployeeId(receivedById);
                 order.setCompletedByEmployeeId(completedById);
+                order.setManualTotal(manualTotal);
+                order.setDueAt(dueAtHolder[0]);
                 String wpStr2 = getTrimmedText(editWorkPrice);
                 order.setWorkPrice(wpStr2.isEmpty() ? 0 : Double.parseDouble(wpStr2.replace(",", ".")));
-                order.setPhotoPath(pendingPhotoPath);
+                // Пункт "утечка файлов": запоминаем старые фото ДО перезаписи, чтобы
+                // после успешного сохранения удалить с диска те, что были убраны —
+                // иначе старые файлы остаются сиротами навсегда.
+                List<String> oldPhotosBeforeSave = new ArrayList<>(originalPhotosAtDialogOpen);
+                order.setPhotoPathsList(new ArrayList<>(pendingPhotos));
 
                 // ✅ Сохраняем динамические поля
                 saveBusinessFields(getBusinessType(), containerBusinessFields, order);
 
                 viewModel.updateOrder(order,
                         () -> {
+                            for (String oldPhoto : oldPhotosBeforeSave) {
+                                if (!pendingPhotos.contains(oldPhoto)) {
+                                    com.fixlist.utils.PhotoStorageHelper.delete(oldPhoto);
+                                }
+                            }
                             if (!selectedParts.isEmpty()) {
                                 viewModel.addPartsToOrder(order.getId(), selectedParts, onSuccess, onError);
                             } else {
@@ -1160,13 +1577,15 @@ public class OrdersFragment extends Fragment {
                 newOrder.setPaymentStatus(paymentStatus);
                 newOrder.setReceivedByEmployeeId(receivedById);
                 newOrder.setCompletedByEmployeeId(completedById);
+                newOrder.setManualTotal(manualTotal);
+                newOrder.setDueAt(dueAtHolder[0]);
                 String wpStr = getTrimmedText(editWorkPrice);
                 if (!wpStr.isEmpty()) {
                     try {
                         newOrder.setWorkPrice(Double.parseDouble(wpStr.replace(",", ".")));
                     } catch (NumberFormatException ignored) {}
                 }
-                newOrder.setPhotoPath(pendingPhotoPath);
+                newOrder.setPhotoPathsList(new ArrayList<>(pendingPhotos));
 
                 // ✅ Сохраняем динамические поля
                 saveBusinessFields(getBusinessType(), containerBusinessFields, newOrder);
@@ -1175,12 +1594,292 @@ public class OrdersFragment extends Fragment {
             }
         }));
 
-        dialog.setOnDismissListener(d -> {
-            currentPhotoImageView = null;
-            currentBtnRemovePhoto = null;
-        });
+        dialog.setOnDismissListener(d -> onPhotosChanged = null);
 
         dialog.show();
+        // Пункт 3: тот же стиль скруглённого диалога с оранжевой обводкой
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(R.drawable.bg_dialog_rounded_orange);
+        }
+    }
+
+    /**
+     * Пункт 8: диалог ручной корректировки начислений сотрудникам по заказу.
+     * Показывает принявшего и исполнителя (если указаны) с суммой по умолчанию
+     * (авторасчёт) и позволяет ввести свою сумму. Пустое поле = авторасчёт.
+     */
+    private void showPayrollOverrideDialog(Order order, List<OrderItem> selectedParts, List<Employee> employees) {
+        Integer receivedById = order.getReceivedByEmployeeId();
+        Integer completedById = order.getCompletedByEmployeeId();
+
+        if (receivedById == null && completedById == null) {
+            Toast.makeText(requireContext(), R.string.order_payroll_no_employees, Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        // Прибыль заказа (для расчёта пула) — итог (с учётом ручной суммы, если задана)
+        // минус закупочная стоимость запчастей — как и при агрегированном расчёте (PayoutCalculator.calculate).
+        double partsSum = 0;
+        double partsCost = 0;
+        for (OrderItem item : selectedParts) {
+            partsSum += item.getTotal();
+            partsCost += item.getBuyCostTotal();
+        }
+        double autoOrManualTotal = order.getManualTotal() != null
+                ? order.getManualTotal()
+                : order.getWorkPrice() + partsSum;
+        double profit = autoOrManualTotal - partsCost;
+
+        android.content.SharedPreferences prefs = requireContext()
+                .getSharedPreferences("fixlist_settings", Context.MODE_PRIVATE);
+        com.fixlist.utils.PayoutCalculator.RoleConfig ownerConfig = com.fixlist.ui.SettingsActivity.readRoleConfig(
+                prefs, com.fixlist.ui.SettingsActivity.KEY_OWNER_PERCENT, 0,
+                com.fixlist.ui.SettingsActivity.KEY_OWNER_FIXED_MODE,
+                com.fixlist.ui.SettingsActivity.KEY_OWNER_FIXED_AMOUNT, 0);
+        com.fixlist.utils.PayoutCalculator.RoleConfig receiverConfig = com.fixlist.ui.SettingsActivity.readRoleConfig(
+                prefs, com.fixlist.ui.SettingsActivity.KEY_RECEIVER_PERCENT, 0,
+                com.fixlist.ui.SettingsActivity.KEY_RECEIVER_FIXED_MODE,
+                com.fixlist.ui.SettingsActivity.KEY_RECEIVER_FIXED_AMOUNT, 0);
+        com.fixlist.utils.PayoutCalculator.RoleConfig executorConfig = com.fixlist.ui.SettingsActivity.readRoleConfig(
+                prefs, com.fixlist.ui.SettingsActivity.KEY_EXECUTOR_PERCENT, 0,
+                com.fixlist.ui.SettingsActivity.KEY_EXECUTOR_FIXED_MODE,
+                com.fixlist.ui.SettingsActivity.KEY_EXECUTOR_FIXED_AMOUNT, 0);
+        com.fixlist.utils.PayoutCalculator calculator =
+                new com.fixlist.utils.PayoutCalculator(ownerConfig, receiverConfig, executorConfig);
+
+        double[] defaults = calculator.calculateDefaultSplit(receivedById, completedById,
+                calculator.workerPool(profit));
+
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        LinearLayout form = new LinearLayout(requireContext());
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(pad, pad / 2, pad, 0);
+
+        EditText editReceived = null;
+        EditText editCompleted = null;
+
+        boolean samePerson = receivedById != null && receivedById.equals(completedById);
+
+        if (receivedById != null) {
+            String label = getString(R.string.order_payroll_received_label, employeeName(employees, receivedById));
+            TextView tv = new TextView(requireContext());
+            tv.setText(label);
+            form.addView(tv);
+
+            editReceived = new EditText(requireContext());
+            editReceived.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                    | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            editReceived.setHint(String.format(Locale.getDefault(), "%.0f ₽", defaults[0]));
+            if (order.getReceivedPayoutOverride() != null) {
+                editReceived.setText(formatAmountForInput(order.getReceivedPayoutOverride()));
+            }
+            form.addView(editReceived);
+        }
+
+        if (!samePerson && completedById != null) {
+            String label = getString(R.string.order_payroll_completed_label, employeeName(employees, completedById));
+            TextView tv = new TextView(requireContext());
+            tv.setText(label);
+            form.addView(tv);
+
+            editCompleted = new EditText(requireContext());
+            editCompleted.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                    | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            editCompleted.setHint(String.format(Locale.getDefault(), "%.0f ₽", defaults[1]));
+            if (order.getCompletedPayoutOverride() != null) {
+                editCompleted.setText(formatAmountForInput(order.getCompletedPayoutOverride()));
+            }
+            form.addView(editCompleted);
+        }
+
+        final EditText finalEditReceived = editReceived;
+        final EditText finalEditCompleted = editCompleted;
+
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.order_payroll_dialog_title)
+                .setView(form)
+                .setPositiveButton(R.string.order_payroll_save, (d, which) -> {
+                    if (finalEditReceived != null) {
+                        String text = getTrimmedText(finalEditReceived);
+                        order.setReceivedPayoutOverride(text.isEmpty() ? null : parseOrNull(text));
+                    }
+                    if (finalEditCompleted != null) {
+                        String text = getTrimmedText(finalEditCompleted);
+                        order.setCompletedPayoutOverride(text.isEmpty() ? null : parseOrNull(text));
+                    } else if (samePerson) {
+                        order.setCompletedPayoutOverride(null);
+                    }
+                    Toast.makeText(requireContext(), R.string.order_payroll_saved_hint, Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(R.string.action_cancel, null)
+                .show();
+    }
+
+    private Double parseOrNull(String text) {
+        try {
+            return Double.parseDouble(text.replace(",", "."));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private String employeeName(List<Employee> employees, Integer id) {
+        if (id == null || employees == null) return getString(R.string.employee_none);
+        for (Employee e : employees) {
+            if (e.getId() == id) return e.getName();
+        }
+        return getString(R.string.employee_none);
+    }
+
+    /**
+     * Пункт 4: диалог добавления запчасти вручную — без выбора из списка склада и без
+     * какого-либо резервирования/списания остатков. Позиция хранится с partId == 0,
+     * что помечает её как «не связанную со складом» для остальной логики (пикер склада,
+     * фильтрация при повторном открытии и т.д.).
+     */
+    /** Открывает фото на весь экран поверх текущего диалога; закрывается тапом. */
+    private void showFullscreenPhoto(String path) {
+        android.widget.ImageView fullView = new android.widget.ImageView(requireContext());
+        fullView.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        fullView.setAdjustViewBounds(true);
+        fullView.setImageURI(android.net.Uri.fromFile(new java.io.File(path)));
+        AlertDialog fullDialog = new AlertDialog.Builder(requireContext())
+                .setView(fullView)
+                .create();
+        fullView.setOnClickListener(v -> fullDialog.dismiss());
+        fullDialog.show();
+    }
+
+    /**
+     * Единая полоска миниатюр фото (используется и в форме заказа, и в деталях заказа).
+     * Тап по миниатюре открывает фото на весь экран — ничего не подменяется и не исчезает
+     * (в отличие от прежней механики, где тап по миниатюре подменял собой основное фото).
+     * Если {@code onRemove} не null, у каждой миниатюры показывается крестик удаления.
+     */
+    private void renderPhotoThumbnails(LinearLayout container, List<String> photos,
+                                        @Nullable java.util.function.Consumer<String> onRemove) {
+        container.removeAllViews();
+        int thumbSize = (int) (72 * getResources().getDisplayMetrics().density);
+        int thumbMargin = (int) (8 * getResources().getDisplayMetrics().density);
+        for (String path : photos) {
+            android.widget.FrameLayout cell = new android.widget.FrameLayout(requireContext());
+            LinearLayout.LayoutParams cellParams = new LinearLayout.LayoutParams(thumbSize, thumbSize);
+            cellParams.setMarginEnd(thumbMargin);
+            cell.setLayoutParams(cellParams);
+
+            android.widget.ImageView thumb = new android.widget.ImageView(requireContext());
+            thumb.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+            thumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            thumb.setImageURI(android.net.Uri.fromFile(new java.io.File(path)));
+            thumb.setOnClickListener(v -> showFullscreenPhoto(path));
+            cell.addView(thumb);
+
+            if (onRemove != null) {
+                android.widget.ImageView remove = new android.widget.ImageView(requireContext());
+                int removeSize = (int) (20 * getResources().getDisplayMetrics().density);
+                android.widget.FrameLayout.LayoutParams removeParams =
+                        new android.widget.FrameLayout.LayoutParams(removeSize, removeSize);
+                removeParams.gravity = android.view.Gravity.TOP | android.view.Gravity.END;
+                remove.setLayoutParams(removeParams);
+                remove.setImageResource(android.R.drawable.ic_menu_close_clear_cancel);
+                remove.setOnClickListener(v -> onRemove.accept(path));
+                cell.addView(remove);
+            }
+
+            container.addView(cell);
+        }
+    }
+
+    private void showAddManualPartDialog(List<OrderItem> selectedParts, TextView textSelectedParts) {
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        LinearLayout form = new LinearLayout(requireContext());
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(pad, pad / 2, pad, 0);
+
+        EditText editName = new EditText(requireContext());
+        editName.setHint(R.string.order_manual_part_name_hint);
+        form.addView(editName);
+
+        EditText editPrice = new EditText(requireContext());
+        editPrice.setHint(R.string.order_manual_part_price_hint);
+        editPrice.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        form.addView(editPrice);
+
+        EditText editCost = new EditText(requireContext());
+        editCost.setHint(R.string.order_manual_part_cost_hint);
+        editCost.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        form.addView(editCost);
+
+        EditText editQuantity = new EditText(requireContext());
+        editQuantity.setHint(R.string.order_manual_part_quantity_hint);
+        editQuantity.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        editQuantity.setText("1");
+        form.addView(editQuantity);
+
+        TextView note = new TextView(requireContext());
+        note.setText(R.string.order_manual_part_note);
+        note.setTextSize(12);
+        note.setTextColor(androidx.core.content.ContextCompat.getColor(requireContext(), android.R.color.darker_gray));
+        LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        noteParams.topMargin = pad / 2;
+        note.setLayoutParams(noteParams);
+        form.addView(note);
+
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.order_manual_part_dialog_title)
+                .setView(form)
+                .setPositiveButton(R.string.action_save, (d, which) -> {
+                    String name = getTrimmedText(editName);
+                    String priceText = getTrimmedText(editPrice);
+                    if (name.isEmpty() || priceText.isEmpty()) {
+                        Toast.makeText(requireContext(), R.string.order_manual_part_error_required, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    double price;
+                    try {
+                        price = Double.parseDouble(priceText.replace(",", "."));
+                    } catch (NumberFormatException e) {
+                        Toast.makeText(requireContext(), R.string.order_manual_part_error_required, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    double cost = 0;
+                    String costText = getTrimmedText(editCost);
+                    if (!costText.isEmpty()) {
+                        try { cost = Double.parseDouble(costText.replace(",", ".")); } catch (NumberFormatException ignored) {}
+                    }
+                    int quantity = 1;
+                    String qtyText = getTrimmedText(editQuantity);
+                    if (!qtyText.isEmpty()) {
+                        try { quantity = Math.max(1, Integer.parseInt(qtyText)); } catch (NumberFormatException ignored) {}
+                    }
+
+                    OrderItem manualItem = new OrderItem(0, 0, name, quantity, price);
+                    manualItem.setBuyCost(cost);
+                    selectedParts.add(manualItem);
+                    updateSelectedPartsText(selectedParts, textSelectedParts);
+                })
+                .setNegativeButton(R.string.action_cancel, null)
+                .show();
+    }
+
+    /** Пункт 3: показывает выбор даты, затем времени, и сохраняет результат в holder[0]. */
+    private void showDueAtPicker(Long[] dueAtHolder, Runnable onPicked) {
+        Calendar initial = Calendar.getInstance();
+        if (dueAtHolder[0] != null) initial.setTimeInMillis(dueAtHolder[0]);
+        new android.app.DatePickerDialog(requireContext(), (dv, year, month, day) -> {
+            new android.app.TimePickerDialog(requireContext(), (tv, hour, minute) -> {
+                Calendar picked = Calendar.getInstance();
+                picked.set(year, month, day, hour, minute, 0);
+                picked.set(Calendar.MILLISECOND, 0);
+                dueAtHolder[0] = picked.getTimeInMillis();
+                onPicked.run();
+            }, initial.get(Calendar.HOUR_OF_DAY), initial.get(Calendar.MINUTE), true).show();
+        }, initial.get(Calendar.YEAR), initial.get(Calendar.MONTH), initial.get(Calendar.DAY_OF_MONTH)).show();
     }
 
     private void showPartsPickerDialog(List<OrderItem> selectedParts, TextView textSelectedParts) {
@@ -1199,6 +1898,16 @@ public class OrdersFragment extends Fragment {
 
                 OrderPartPickerAdapter pickerAdapter = new OrderPartPickerAdapter(total -> { });
                 pickerAdapter.setParts(parts);
+                // ✅ Отмечаем уже добавленные в заказ запчасти галочкой и восстанавливаем
+                // их количество — иначе при повторном открытии список выглядел так,
+                // будто ничего не выбрано, хотя позиции уже есть в заказе.
+                // Пункт 4: ручные позиции (partId == 0) в пикер не передаём — они не
+                // относятся к складу и не должны отображаться там чекбоксом.
+                List<OrderItem> warehouseSelected = new ArrayList<>();
+                for (OrderItem item : selectedParts) {
+                    if (item.getPartId() != 0) warehouseSelected.add(item);
+                }
+                pickerAdapter.preselect(warehouseSelected);
 
                 androidx.appcompat.widget.SearchView partsSearchView = new androidx.appcompat.widget.SearchView(requireContext());
                 partsSearchView.setQueryHint(getString(R.string.order_parts_search_hint));
@@ -1251,8 +1960,17 @@ public class OrdersFragment extends Fragment {
                                         R.string.order_qty_invalid, Toast.LENGTH_SHORT).show();
                                 return;
                             }
+                            // Пункт 4: позиции, добавленные вручную (без привязки к складу,
+                            // partId == 0), не участвуют в пикере склада — сохраняем их
+                            // при замене списка складскими позициями, иначе они терялись бы
+                            // при повторном открытии «Выбрать из склада».
+                            List<OrderItem> manualItems = new ArrayList<>();
+                            for (OrderItem item : selectedParts) {
+                                if (item.getPartId() == 0) manualItems.add(item);
+                            }
                             selectedParts.clear();
                             selectedParts.addAll(pickerAdapter.buildOrderItems());
+                            selectedParts.addAll(manualItems);
                             updateSelectedPartsText(selectedParts, textSelectedParts);
                         })
                         .setNegativeButton(R.string.action_cancel, (d, which) -> d.dismiss())
@@ -1320,6 +2038,17 @@ public class OrdersFragment extends Fragment {
         body.append(getString(R.string.order_detail_problem, order.getProblem())).append("\n\n");
         body.append(getString(R.string.order_detail_status, Order.getStatusText(requireContext(), order.getStatus()))).append("\n");
         body.append(getString(R.string.order_payment_label, Order.getPaymentStatusText(requireContext(), order.getPaymentStatus()))).append("\n");
+        body.append(getString(R.string.order_detail_created_at, formatTime(order.getCreatedAt()))).append("\n");
+        body.append(getString(R.string.order_detail_status_changed_at,
+                Order.getStatusText(requireContext(), order.getStatus()),
+                formatTime(order.getStatusChangedAt()))).append("\n");
+        if (order.getDueAt() != null) {
+            String dueLine = getString(R.string.order_detail_due_at, formatTime(order.getDueAt()));
+            if (order.isOverdue()) {
+                dueLine += " (" + getString(R.string.order_overdue_label) + ")";
+            }
+            body.append(dueLine).append("\n");
+        }
 
         double totalAmount = 0;
 
@@ -1345,17 +2074,28 @@ public class OrdersFragment extends Fragment {
             body.append(getString(R.string.order_detail_no_parts)).append("\n\n");
         }
 
-        body.append(getString(R.string.order_detail_total, totalAmount));
+        // Пункт 2: если сумма введена вручную, показываем именно её, а не автосумму
+        if (order.getManualTotal() != null) {
+            totalAmount = order.getManualTotal();
+            body.append(getString(R.string.order_detail_total_manual, totalAmount));
+        } else {
+            body.append(getString(R.string.order_detail_total, totalAmount));
+        }
 
         View dialogView = buildOrderDetailsView(order, header.toString(), order.getClientPhone(), body.toString());
 
-        new AlertDialog.Builder(requireContext())
+        AlertDialog detailsDialog = new AlertDialog.Builder(requireContext())
                 .setTitle(getString(R.string.order_detail_title))
                 .setView(dialogView)
                 .setPositiveButton(R.string.action_cancel, (d, which) -> d.dismiss())
                 .setNeutralButton(R.string.order_action_edit, (d, which) -> showEditOrderDialog(order, items))
                 .setNegativeButton(R.string.action_delete, (d, which) -> showDeleteConfirmDialog(order))
-                .show();
+                .create();
+        // Пункт 3: скруглённые края + тонкая оранжевая обводка для окна деталей заказа
+        detailsDialog.show();
+        if (detailsDialog.getWindow() != null) {
+            detailsDialog.getWindow().setBackgroundDrawableResource(R.drawable.bg_dialog_rounded_orange);
+        }
     }
 
     /**
@@ -1413,10 +2153,51 @@ public class OrdersFragment extends Fragment {
 
         root.addView(phoneRow);
 
+        // Пункт 3 (правка): чекбокс «Оповещён» — сразу под номером телефона,
+        // доступен прямо в окне деталей заказа без захода в режим редактирования.
+        android.widget.CheckBox checkboxNotifiedDetail = new android.widget.CheckBox(requireContext());
+        checkboxNotifiedDetail.setText(R.string.order_notified_checkbox);
+        checkboxNotifiedDetail.setChecked(order.isNotified());
+        LinearLayout.LayoutParams notifiedParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        notifiedParams.bottomMargin = pad / 2;
+        checkboxNotifiedDetail.setLayoutParams(notifiedParams);
+        checkboxNotifiedDetail.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isChecked == order.isNotified()) return;
+            order.setNotified(isChecked);
+            viewModel.updateOrder(order, () -> {}, () -> {
+                // Откатываем чекбокс, если сохранить не удалось
+                order.setNotified(!isChecked);
+                checkboxNotifiedDetail.setChecked(!isChecked);
+                Toast.makeText(requireContext(), R.string.order_save_error, Toast.LENGTH_SHORT).show();
+            });
+        });
+        root.addView(checkboxNotifiedDetail);
+
+        // Фото заказа — единая полоска миниатюр (без "главного" фото, которое раньше
+        // подменялось при тапе по миниатюре и создавало ощущение, что первое фото
+        // пропало). Тап по любой миниатюре открывает её на весь экран.
+        List<String> allPhotos = order.getPhotoPathsList();
+        if (!allPhotos.isEmpty()) {
+            HorizontalScrollView photosScroll = new HorizontalScrollView(requireContext());
+            photosScroll.setScrollBarSize(0);
+            LinearLayout photosRow = new LinearLayout(requireContext());
+            photosRow.setOrientation(LinearLayout.HORIZONTAL);
+            renderPhotoThumbnails(photosRow, allPhotos, null);
+            photosScroll.addView(photosRow);
+            LinearLayout.LayoutParams photosScrollParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            photosScrollParams.topMargin = pad / 2;
+            photosScrollParams.bottomMargin = pad / 2;
+            photosScroll.setLayoutParams(photosScrollParams);
+            root.addView(photosScroll);
+        }
+
         TextView bodyView = new TextView(requireContext());
         bodyView.setText(bodyText);
         bodyView.setTextIsSelectable(true);
         root.addView(bodyView);
+
 
         // Кнопка напоминания клиенту — только для готовых заказов (статус 3)
         if (order.getStatus() == 3) {
@@ -1437,6 +2218,12 @@ public class OrdersFragment extends Fragment {
                 smsIntent.putExtra("sms_body", smsText);
                 try {
                     startActivity(smsIntent);
+                    // Пункт 7: статус «Оповещён» ставится автоматически при нажатии «Оповестить»
+                    if (!order.isNotified()) {
+                        order.setNotified(true);
+                        checkboxNotifiedDetail.setChecked(true);
+                        viewModel.updateOrder(order, () -> {}, () -> {});
+                    }
                 } catch (Exception e) {
                     Toast.makeText(requireContext(), R.string.order_sms_app_missing, Toast.LENGTH_SHORT).show();
                 }
@@ -1452,10 +2239,19 @@ public class OrdersFragment extends Fragment {
     private void showDeleteConfirmDialog(Order order) {
         new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.dialog_confirm_delete_order)
-                .setMessage("Вы уверены что хотите удалить заказ #" + order.getId() + "?")
+                .setMessage(getString(R.string.order_delete_confirm_message, order.getId()))
                 .setPositiveButton(R.string.action_delete, (d, which) -> {
+                    List<String> photosToDelete = order.getPhotoPathsList();
                     viewModel.deleteOrder(order,
-                            () -> Toast.makeText(requireContext(), "Заказ удалён", Toast.LENGTH_SHORT).show(),
+                            () -> {
+                                // Заказ удалён — удаляем и его фото с диска, иначе файл
+                                // останется сиротой навсегда (см. аудит: PhotoStorageHelper.delete()
+                                // раньше нигде не вызывался).
+                                for (String photo : photosToDelete) {
+                                    com.fixlist.utils.PhotoStorageHelper.delete(photo);
+                                }
+                                Toast.makeText(requireContext(), R.string.order_deleted, Toast.LENGTH_SHORT).show();
+                            },
                             () -> Toast.makeText(requireContext(), R.string.order_save_error, Toast.LENGTH_SHORT).show()
                     );
                 })
@@ -1467,9 +2263,14 @@ public class OrdersFragment extends Fragment {
         new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.order_status_label)
                 .setSingleChoiceItems(R.array.order_status_labels, order.getStatus(), (dialog, which) -> {
+                    String oldStatusText = Order.getStatusText(requireContext(), order.getStatus());
                     order.setStatus(which);
+                    String newStatusText = Order.getStatusText(requireContext(), order.getStatus());
                     viewModel.updateOrder(order,
                             () -> {
+                                HistoryLogger.logOrderStatusChanged(requireContext(),
+                                        order.getClientName() + " (#" + order.getId() + ")",
+                                        oldStatusText, newStatusText);
                                 dialog.dismiss();
                                 adapter.notifyDataSetChanged();
                                 Toast.makeText(requireContext(), R.string.order_saved_success, Toast.LENGTH_SHORT).show();
@@ -1485,5 +2286,13 @@ public class OrdersFragment extends Fragment {
     private static String getTrimmedText(@NonNull EditText editText) {
         CharSequence s = editText.getText();
         return s != null ? s.toString().trim() : "";
+    }
+
+    /** Форматирует сумму для предзаполнения поля ввода: без ".0" для целых чисел. */
+    private static String formatAmountForInput(double amount) {
+        if (amount == Math.rint(amount)) {
+            return String.valueOf((long) amount);
+        }
+        return String.valueOf(amount);
     }
 }

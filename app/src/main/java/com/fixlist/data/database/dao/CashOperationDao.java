@@ -28,6 +28,11 @@ public interface CashOperationDao {
     @Query("DELETE FROM cash_operations")
     void deleteAll();
 
-    @Query("SELECT COALESCE(SUM(amount), 0) FROM cash_operations")
+    /** Изъятия минус пополнения — оставлено для обратной совместимости, не используется в UI. */
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM cash_operations WHERE type = 0")
     LiveData<Double> getTotalWithdrawn();
+
+    /** Пополнения минус изъятия — итоговое влияние ручных операций на баланс кассы. */
+    @Query("SELECT COALESCE(SUM(CASE WHEN type = 1 THEN amount ELSE -amount END), 0) FROM cash_operations")
+    LiveData<Double> getNetCashOperations();
 }

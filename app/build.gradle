@@ -36,6 +36,26 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
+
+    // ==========================================
+    // НАСТРОЙКА ИМЕН ФАЙЛОВ APK ДЛЯ FIXLIST
+    // ==========================================
+    applicationVariants.all { variant ->
+        variant.outputs.all { output ->
+            def appName = "FixList"
+            def versionName = variant.versionName
+
+            if (variant.buildType.name == "debug") {
+                // Для Debug: Имя + версия + текущая дата + суффикс debug
+                def buildDate = new Date().format("yyyy-MM-dd")
+                outputFileName = "${appName}-v${versionName}-${buildDate}-debug.apk"
+            } else if (variant.buildType.name == "release") {
+                // Для Release: Имя + версия + суффикс release (без даты)
+                outputFileName = "${appName}-v${versionName}-release.apk"
+            }
+        }
+    }
+    // ==========================================
 }
 
 dependencies {
@@ -56,13 +76,12 @@ dependencies {
     implementation "androidx.room:room-runtime:$room_version"
     annotationProcessor "androidx.room:room-compiler:$room_version"
 
-    // --- Firebase (ОСТАВЛЯЕМ ВСЕ, КАК У ТЕБЯ БЫЛО) ---
+    // --- Firebase ---
     implementation platform('com.google.firebase:firebase-bom:34.15.0')
     implementation 'com.google.firebase:firebase-auth'
-    implementation 'com.google.firebase:firebase-firestore'
-    implementation 'com.google.firebase:firebase-database' // ✅ Realtime Database на месте!
+    implementation 'com.google.firebase:firebase-database'
 
-    // --- Тестирование (добавляем сюда, а не в корневой build.gradle) ---
+    // --- Тестирование ---
     testImplementation 'junit:junit:4.13.2'
     androidTestImplementation 'androidx.test.ext:junit:1.1.5'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.5.1'
