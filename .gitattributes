@@ -1,0 +1,11 @@
+# Git сам приводит текстовые файлы к LF в репозитории,
+# в рабочей папке на Windows остаётся CRLF (если включён core.autocrlf).
+* text=auto
+*.bat text eol=crlf
+gradlew text eol=lf
+*.jar binary
+*.apk binary
+*.webp binary
+*.png binary
+*.jpg binary
+*.dm binary

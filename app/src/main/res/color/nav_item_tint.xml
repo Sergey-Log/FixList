@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Явный ColorStateList для BottomNavigationView (вместо неявных дефолтов темы) —
+     стандартный selector, реагирующий на state_checked, чтобы встроенная анимация
+     выбора (подъём иконки + появление подписи) точно не глушилась. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/orange" android:state_checked="true" />
+    <item android:color="?attr/colorOnSurfaceVariant" />
+</selector>

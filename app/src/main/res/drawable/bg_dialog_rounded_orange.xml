@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Пункт 3: скруглённые края + тонкая оранжевая обводка для окна деталей заказа
+     и подобных диалогов. Фон берём из темы (colorSurface), чтобы тёмная/светлая
+     тема отрабатывала как обычно — меняется только форма и обводка. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="?attr/colorSurface" />
+    <corners android:radius="16dp" />
+    <stroke
+        android:width="1dp"
+        android:color="@color/dialog_border" />
+</shape>
