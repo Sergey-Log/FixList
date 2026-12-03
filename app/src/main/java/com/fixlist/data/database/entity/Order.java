@@ -27,6 +27,7 @@ public class Order {
     private Double receivedPayoutOverride;   // Ручная корректировка начисления принявшему (null = авторасчёт)
     private Double completedPayoutOverride;  // Ручная корректировка начисления исполнителю (null = авторасчёт)
     private Long dueAt;                // Ожидаемая дата/время выдачи (null = не задано)
+    private String customFields;       // Значения полей карточки заказа (JSON {"ключ":"значение"}); null у старых заказов
 
     public Order() {}
 
@@ -51,6 +52,7 @@ public class Order {
         this.receivedPayoutOverride = source.receivedPayoutOverride;
         this.completedPayoutOverride = source.completedPayoutOverride;
         this.dueAt = source.dueAt;
+        this.customFields = source.customFields;
     }
 
     public Order(String clientName, String clientPhone, String deviceInfo, String problem) {
@@ -170,6 +172,9 @@ public class Order {
 
     public long getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(long updatedAt) { this.updatedAt = updatedAt; }
+
+    public String getCustomFields() { return customFields; }
+    public void setCustomFields(String customFields) { this.customFields = customFields; }
 
     public static String getStatusText(android.content.Context ctx, int status) {
         switch (status) {

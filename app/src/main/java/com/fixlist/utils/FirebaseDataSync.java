@@ -33,6 +33,7 @@ public class FirebaseDataSync {
             push("employees", db.employeeDao().getAllSync(), this::employeeMap);
             push("cash_operations", db.cashOperationDao().getAllSync(), this::cashMap);
             push("history_log", db.historyLogDao().getAllSync(), this::historyMap);
+            push("stock_receipts", db.stockReceiptDao().getAllSync(), this::receiptMap);
             pushOrders(db.orderDao().getAllOrdersWithItemsSync());
         });
     }
@@ -68,6 +69,9 @@ public class FirebaseDataSync {
     private Map<String,Object> employeeMap(Employee e) {
         Map<String,Object> m = new HashMap<>();
         m.put("id",e.getId()); m.put("name",safe(e.getName())); m.put("role",safe(e.getRole()));
+        // Права и признак доступа переносятся; хэш PIN и соль в облако НЕ отправляются.
+        m.put("permissions", e.getPermissions());
+        m.put("appAccess", e.isAppAccess());
         return m;
     }
 
@@ -83,6 +87,16 @@ public class FirebaseDataSync {
         Map<String,Object> m = new HashMap<>();
         m.put("id",h.getId()); m.put("category",safe(h.getCategory())); m.put("action",safe(h.getAction()));
         m.put("description",safe(h.getDescription())); m.put("timestamp",h.getTimestamp());
+        m.put("authorId", h.getAuthorId()); m.put("authorName", safe(h.getAuthorName()));
+        return m;
+    }
+
+    private Map<String,Object> receiptMap(StockReceipt r) {
+        Map<String,Object> m = new HashMap<>();
+        m.put("id", r.getId()); m.put("partId", r.getPartId()); m.put("partName", safe(r.getPartName()));
+        m.put("quantity", r.getQuantity()); m.put("buyPrice", r.getBuyPrice());
+        m.put("avgBuyPriceAfter", r.getAvgBuyPriceAfter()); m.put("timestamp", r.getTimestamp());
+        m.put("authorId", r.getAuthorId()); m.put("authorName", safe(r.getAuthorName()));
         return m;
     }
 
@@ -109,12 +123,14 @@ public class FirebaseDataSync {
             if (o.getDueAt() != null) m.put("dueAt", o.getDueAt());
             if (o.getReceivedPayoutOverride() != null) m.put("receivedPayoutOverride", o.getReceivedPayoutOverride());
             if (o.getCompletedPayoutOverride() != null) m.put("completedPayoutOverride", o.getCompletedPayoutOverride());
+            if (o.getCustomFields() != null) m.put("customFields", o.getCustomFields());
             Map<String,Object> items = new HashMap<>();
             for (OrderItem i : owi.getItemsSafe()) {
                 Map<String,Object> im = new HashMap<>();
                 im.put("partId", i.getPartId());
                 im.put("partName",safe(i.getPartName())); im.put("quantity",i.getQuantity());
                 im.put("price",i.getPrice()); im.put("buyCost",i.getBuyCost());
+                im.put("stockDeducted", i.isStockDeducted());
                 items.put(String.valueOf(i.getId()), im);
             }
             m.put("items", items);
@@ -136,6 +152,8 @@ public class FirebaseDataSync {
                         for (DataSnapshot s : snap.child("employees").getChildren()) {
                             Employee emp = new Employee(); emp.setId(intV(s,"id")); emp.setName(str(s,"name"));
                             emp.setRole(str(s,"role"));
+                            emp.setPermissions(intV(s,"permissions"));
+                            emp.setAppAccess(boolV(s,"appAccess"));
                             db.employeeDao().insert(emp);
                         }
                         db.cashOperationDao().deleteAll();
@@ -148,14 +166,31 @@ public class FirebaseDataSync {
                         for (DataSnapshot s : snap.child("history_log").getChildren()) {
                             HistoryLog h = new HistoryLog(str(s,"category"), str(s,"action"), str(s,"description"));
                             h.setTimestamp(longV(s,"timestamp"));
+                            h.setAuthorId(intV(s,"authorId"));
+                            String histAuthor = str(s,"authorName");
+                            h.setAuthorName(histAuthor.isEmpty() ? null : histAuthor);
                             db.historyLogDao().insert(h);
                         }
                         db.partDao().deleteAllParts();
                         for (DataSnapshot s : snap.child("parts").getChildren()) {
-                            Part p = new Part(); p.setName(str(s,"name")); p.setArticle(str(s,"article"));
+                            Part p = new Part();
+                            // id сохраняется: на запчасть ссылаются позиции заказов (partId) и история приходов.
+                            p.setId(intV(s,"id"));
+                            p.setName(str(s,"name")); p.setArticle(str(s,"article"));
                             p.setQuantity(intV(s,"quantity")); p.setBuyPrice(dblV(s,"buyPrice")); p.setSellPrice(dblV(s,"sellPrice"));
                             p.setLocation(str(s,"location"));
                             db.partDao().insert(p);
+                        }
+                        db.stockReceiptDao().deleteAll();
+                        for (DataSnapshot s : snap.child("stock_receipts").getChildren()) {
+                            StockReceipt r = new StockReceipt();
+                            r.setPartId(intV(s,"partId")); r.setPartName(str(s,"partName"));
+                            r.setQuantity(intV(s,"quantity")); r.setBuyPrice(dblV(s,"buyPrice"));
+                            r.setAvgBuyPriceAfter(dblV(s,"avgBuyPriceAfter")); r.setTimestamp(longV(s,"timestamp"));
+                            r.setAuthorId(intV(s,"authorId"));
+                            String recAuthor = str(s,"authorName");
+                            r.setAuthorName(recAuthor.isEmpty() ? null : recAuthor);
+                            db.stockReceiptDao().insert(r);
                         }
                         db.clientDao().deleteAllClients();
                         for (DataSnapshot s : snap.child("clients").getChildren()) {
@@ -187,12 +222,15 @@ public class FirebaseDataSync {
                             o.setDueAt(longOrNull(s,"dueAt"));
                             o.setReceivedPayoutOverride(dblOrNull(s,"receivedPayoutOverride"));
                             o.setCompletedPayoutOverride(dblOrNull(s,"completedPayoutOverride"));
+                            String customFields = str(s,"customFields");
+                            o.setCustomFields(customFields.isEmpty() ? null : customFields);
                             int oid = (int) db.orderDao().insertOrder(o);
                             for (DataSnapshot i : s.child("items").getChildren()) {
                                 OrderItem item = new OrderItem(); item.setOrderId(oid);
                                 item.setPartId(intV(i,"partId"));
                                 item.setPartName(str(i,"partName")); item.setQuantity(intV(i,"quantity"));
                                 item.setPrice(dblV(i,"price")); item.setBuyCost(dblV(i,"buyCost"));
+                                item.setStockDeducted(boolV(i,"stockDeducted"));
                                 db.orderDao().insertOrderItem(item);
                             }
                         }

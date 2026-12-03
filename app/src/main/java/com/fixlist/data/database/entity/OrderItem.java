@@ -19,6 +19,13 @@ public class OrderItem {
     private double price;     // цена продажи за единицу
     private double buyCost;   // цена закупки за единицу (для расчёта прибыли)
 
+    /**
+     * true, если при добавлении позиции остаток на складе уже был списан.
+     * У позиций, созданных до автосписания, false: при удалении такой позиции
+     * на склад ничего не возвращается.
+     */
+    private boolean stockDeducted;
+
     public OrderItem() {
     }
 
@@ -80,6 +87,9 @@ public class OrderItem {
 
     public double getBuyCost() { return buyCost; }
     public void setBuyCost(double buyCost) { this.buyCost = buyCost; }
+
+    public boolean isStockDeducted() { return stockDeducted; }
+    public void setStockDeducted(boolean stockDeducted) { this.stockDeducted = stockDeducted; }
 
     /** Сумма по строке. */
     public double getTotal() {

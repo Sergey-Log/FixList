@@ -22,6 +22,17 @@ public class JsonImportHelper {
         try {
             String text = readAll(ctx, uri);
             JSONObject root = new JSONObject(text);
+
+            // Версия формата проверяется ДО очистки таблиц: файл от более новой версии приложения
+            // нельзя читать вслепую, иначе данные были бы стёрты и восстановлены не полностью.
+            // Файлы без поля formatVersion считаются версией 1.
+            int formatVersion = root.optInt("formatVersion", 1);
+            if (formatVersion > JsonExportHelper.FORMAT_VERSION) {
+                Log.e("JsonImport", "Unsupported backup formatVersion=" + formatVersion
+                        + ", supported up to " + JsonExportHelper.FORMAT_VERSION);
+                return false;
+            }
+
             AppDatabase db = AppDatabase.getInstance(ctx);
             SimpleDateFormat df = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault());
 
@@ -31,6 +42,7 @@ public class JsonImportHelper {
             db.partDao().deleteAllParts();
             db.employeeDao().deleteAll();
             db.cashOperationDao().deleteAll();
+            db.stockReceiptDao().deleteAll();
 
             // Сотрудники импортируются первыми и с сохранением исходных id,
             // т.к. на них ссылаются заказы (receivedByEmployeeId/completedByEmployeeId)
@@ -42,6 +54,8 @@ public class JsonImportHelper {
                     emp.setId(o.optInt("id", 0));
                     emp.setName(o.optString("name", ""));
                     emp.setRole(o.optString("role", Employee.ROLE_EMPLOYEE));
+                    emp.setPermissions(o.optInt("permissions", 0));
+                    emp.setAppAccess(o.optBoolean("appAccess", false));
                     db.employeeDao().insert(emp);
                 }
             }
@@ -84,6 +98,9 @@ public class JsonImportHelper {
                 for (int i = 0; i < jP.length(); i++) {
                     JSONObject o = jP.getJSONObject(i);
                     Part p = new Part();
+                    // id сохраняется: на запчасти ссылаются позиции заказов (partId) и история приходов.
+                    // В старых файлах без id остаётся 0, и номер присваивается автоматически.
+                    p.setId(o.optInt("id", 0));
                     p.setName(o.optString("name", ""));
                     p.setArticle(o.optString("article", ""));
                     p.setQuantity(o.optInt("quantity", 0));
@@ -91,6 +108,24 @@ public class JsonImportHelper {
                     p.setSellPrice(o.optDouble("sellPrice", 0));
                     p.setLocation(o.optString("location", ""));
                     db.partDao().insert(p);
+                }
+            }
+
+            JSONArray jRec = root.optJSONArray("stock_receipts");
+            if (jRec != null) {
+                for (int i = 0; i < jRec.length(); i++) {
+                    JSONObject o = jRec.getJSONObject(i);
+                    StockReceipt r = new StockReceipt();
+                    r.setPartId(o.optInt("partId", 0));
+                    r.setPartName(o.optString("partName", ""));
+                    r.setQuantity(o.optInt("quantity", 0));
+                    r.setBuyPrice(o.optDouble("buyPrice", 0));
+                    r.setAvgBuyPriceAfter(o.optDouble("avgBuyPriceAfter", 0));
+                    r.setTimestamp(o.optLong("timestamp", System.currentTimeMillis()));
+                    r.setAuthorId(o.optInt("authorId", 0));
+                    String authorName = o.optString("authorName", "");
+                    r.setAuthorName(authorName.isEmpty() ? null : authorName);
+                    db.stockReceiptDao().insert(r);
                 }
             }
 
@@ -123,6 +158,8 @@ public class JsonImportHelper {
                     order.setDueAt(parseDateOrNull(df, o.optString("dueAt", null)));
                     order.setReceivedPayoutOverride(o.isNull("receivedPayoutOverride") ? null : o.optDouble("receivedPayoutOverride"));
                     order.setCompletedPayoutOverride(o.isNull("completedPayoutOverride") ? null : o.optDouble("completedPayoutOverride"));
+                    String customFields = o.optString("customFields", "");
+                    order.setCustomFields(customFields.isEmpty() ? null : customFields);
 
                     List<OrderItem> items = new ArrayList<>();
                     JSONArray ji = o.optJSONArray("parts");
@@ -135,6 +172,7 @@ public class JsonImportHelper {
                             item.setQuantity(io.optInt("quantity", 0));
                             item.setPrice(io.optDouble("sellPrice", 0));
                             item.setBuyCost(io.optDouble("buyCost", 0));
+                            item.setStockDeducted(io.optBoolean("stockDeducted", false));
                             items.add(item);
                         }
                     }

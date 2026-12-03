@@ -15,6 +15,7 @@ import com.fixlist.data.database.dao.HistoryLogDao;
 import com.fixlist.data.database.dao.OrderDao;
 import com.fixlist.data.database.dao.OrderTemplateDao;
 import com.fixlist.data.database.dao.PartDao;
+import com.fixlist.data.database.dao.StockReceiptDao;
 import com.fixlist.data.database.entity.CashOperation;
 import com.fixlist.data.database.entity.Employee;
 import com.fixlist.data.database.entity.Client;
@@ -23,10 +24,11 @@ import com.fixlist.data.database.entity.Order;
 import com.fixlist.data.database.entity.OrderItem;
 import com.fixlist.data.database.entity.OrderTemplate;
 import com.fixlist.data.database.entity.Part;
+import com.fixlist.data.database.entity.StockReceipt;
 
 @Database(
-        entities = { Part.class, Order.class, OrderItem.class, Client.class, HistoryLog.class, CashOperation.class, Employee.class, OrderTemplate.class },
-        version = 18,
+        entities = { Part.class, Order.class, OrderItem.class, Client.class, HistoryLog.class, CashOperation.class, Employee.class, OrderTemplate.class, StockReceipt.class },
+        version = 19,
         exportSchema = false
 )
 public abstract class AppDatabase extends RoomDatabase {
@@ -41,6 +43,7 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract CashOperationDao cashOperationDao();
     public abstract EmployeeDao employeeDao();
     public abstract OrderTemplateDao orderTemplateDao();
+    public abstract StockReceiptDao stockReceiptDao();
 
     static final Migration MIGRATION_1_2 = new Migration(1, 2) {
         @Override public void migrate(@NonNull SupportSQLiteDatabase db) {
@@ -217,6 +220,41 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    static final Migration MIGRATION_18_19 = new Migration(18, 19) {
+        @Override public void migrate(@NonNull SupportSQLiteDatabase db) {
+            // Только добавление колонок и таблицы: существующие данные не меняются.
+
+            // Конструктор профиля: значения полей карточки заказа (JSON). У старых заказов NULL,
+            // они по-прежнему читаются из deviceInfo/problem.
+            db.execSQL("ALTER TABLE `orders` ADD COLUMN `customFields` TEXT");
+
+            // Автосписание склада: у существующих позиций 0, т.е. «склад не списывался».
+            db.execSQL("ALTER TABLE `order_items` ADD COLUMN `stockDeducted` INTEGER NOT NULL DEFAULT 0");
+
+            // Права и вход по PIN. Хэш PIN и соль хранятся отдельно, открытый PIN не хранится.
+            db.execSQL("ALTER TABLE `employees` ADD COLUMN `permissions` INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE `employees` ADD COLUMN `appAccess` INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE `employees` ADD COLUMN `pinHash` TEXT");
+            db.execSQL("ALTER TABLE `employees` ADD COLUMN `pinSalt` TEXT");
+
+            // Автор действия в журнале изменений. У старых записей authorId = 0, authorName = NULL.
+            db.execSQL("ALTER TABLE `history_log` ADD COLUMN `authorId` INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE `history_log` ADD COLUMN `authorName` TEXT");
+
+            // История приходов и закупочных цен.
+            db.execSQL("CREATE TABLE IF NOT EXISTS `stock_receipts` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`partId` INTEGER NOT NULL, " +
+                    "`partName` TEXT, " +
+                    "`quantity` INTEGER NOT NULL, " +
+                    "`buyPrice` REAL NOT NULL, " +
+                    "`avgBuyPriceAfter` REAL NOT NULL, " +
+                    "`timestamp` INTEGER NOT NULL, " +
+                    "`authorId` INTEGER NOT NULL, " +
+                    "`authorName` TEXT)");
+        }
+    };
+
     @NonNull
     public static AppDatabase getInstance(@NonNull Context context) {
         if (INSTANCE == null) {
@@ -244,7 +282,8 @@ public abstract class AppDatabase extends RoomDatabase {
                                     MIGRATION_14_15,
                                     MIGRATION_15_16,
                                     MIGRATION_16_17,
-                                    MIGRATION_17_18
+                                    MIGRATION_17_18,
+                                    MIGRATION_18_19
                             )
                             .build();
                 }

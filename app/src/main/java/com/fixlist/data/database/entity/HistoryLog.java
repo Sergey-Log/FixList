@@ -29,6 +29,11 @@ public class HistoryLog {
     private String description; // например, "Tecno spark 20 pro"
     private long timestamp;
 
+    /** Кто выполнил действие: id сотрудника (0 = владелец или автор не определён). */
+    private int authorId;
+    /** Имя автора на момент действия; null у записей, сделанных до появления учёта авторов. */
+    private String authorName;
+
     public HistoryLog() {
         this.timestamp = System.currentTimeMillis();
     }
@@ -54,4 +59,10 @@ public class HistoryLog {
 
     public long getTimestamp() { return timestamp; }
     public void setTimestamp(long timestamp) { this.timestamp = timestamp; }
+
+    public int getAuthorId() { return authorId; }
+    public void setAuthorId(int authorId) { this.authorId = authorId; }
+
+    public String getAuthorName() { return authorName; }
+    public void setAuthorName(String authorName) { this.authorName = authorName; }
 }

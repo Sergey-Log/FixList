@@ -12,6 +12,13 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 
 public class JsonExportHelper {
+
+    /**
+     * Версия формата JSON-бэкапа. 1 = файлы без поля formatVersion (до этапа «Конструктор и права»),
+     * 2 = текущий формат. Импорт отказывается открывать файл более новой версии, чем знает.
+     */
+    public static final int FORMAT_VERSION = 2;
+
     public static boolean exportToJson(Context ctx, Uri uri) {
         try {
             AppDatabase db = AppDatabase.getInstance(ctx);
@@ -19,6 +26,7 @@ public class JsonExportHelper {
             JSONObject root = new JSONObject();
             root.put("exportedAt", df.format(new Date()));
             root.put("app", "FixList");
+            root.put("formatVersion", FORMAT_VERSION);
 
             JSONArray jC = new JSONArray();
             for (Client c : db.clientDao().getAllClientsSync()) {
@@ -62,11 +70,14 @@ public class JsonExportHelper {
                 o.put("dueAt", owi.order.getDueAt() != null ? df.format(new Date(owi.order.getDueAt())) : JSONObject.NULL);
                 o.put("receivedPayoutOverride", owi.order.getReceivedPayoutOverride() != null ? owi.order.getReceivedPayoutOverride() : JSONObject.NULL);
                 o.put("completedPayoutOverride", owi.order.getCompletedPayoutOverride() != null ? owi.order.getCompletedPayoutOverride() : JSONObject.NULL);
+                // Значения полей карточки заказа (JSON-строка); пусто = у заказа нет customFields.
+                o.put("customFields", s(owi.order.getCustomFields()));
                 JSONArray ji=new JSONArray();
                 for (OrderItem i : owi.getItemsSafe()) {
                     JSONObject io=new JSONObject(); io.put("partId", i.getPartId()); io.put("partName",s(i.getPartName()));
                     io.put("quantity",i.getQuantity()); io.put("sellPrice",i.getPrice());
-                    io.put("buyCost",i.getBuyCost()); ji.put(io);
+                    io.put("buyCost",i.getBuyCost());
+                    io.put("stockDeducted", i.isStockDeducted()); ji.put(io);
                 }
                 o.put("parts",ji); jO.put(o);
             }
@@ -75,6 +86,10 @@ public class JsonExportHelper {
             JSONArray jE = new JSONArray();
             for (Employee e : db.employeeDao().getAllSync()) {
                 JSONObject o=new JSONObject(); o.put("id",e.getId()); o.put("name",s(e.getName())); o.put("role",s(e.getRole()));
+                // Права и признак доступа в приложение переносятся, хэш PIN и соль НЕ экспортируются:
+                // после восстановления PIN сотрудникам задаёт владелец.
+                o.put("permissions", e.getPermissions());
+                o.put("appAccess", e.isAppAccess());
                 jE.put(o);
             }
             root.put("employees", jE);
@@ -86,6 +101,17 @@ public class JsonExportHelper {
                 jCash.put(o);
             }
             root.put("cash_operations", jCash);
+
+            JSONArray jRec = new JSONArray();
+            for (StockReceipt r : db.stockReceiptDao().getAllSync()) {
+                JSONObject o = new JSONObject();
+                o.put("partId", r.getPartId()); o.put("partName", s(r.getPartName()));
+                o.put("quantity", r.getQuantity()); o.put("buyPrice", r.getBuyPrice());
+                o.put("avgBuyPriceAfter", r.getAvgBuyPriceAfter()); o.put("timestamp", r.getTimestamp());
+                o.put("authorId", r.getAuthorId()); o.put("authorName", s(r.getAuthorName()));
+                jRec.put(o);
+            }
+            root.put("stock_receipts", jRec);
 
             try (OutputStream os=ctx.getContentResolver().openOutputStream(uri);
                  OutputStreamWriter w=new OutputStreamWriter(os,"UTF-8")) {
