@@ -597,7 +597,8 @@ public class SettingsActivity extends AppCompatActivity {
     private void setupBusinessSpinner(SharedPreferences prefs) {
         ArrayAdapter<String> bizAdapter = nonFilteringAdapter(businessLabels);
         spinnerBusiness.setAdapter(bizAdapter);
-        String savedBiz = getStringSafe(prefs, "business_type", "mobile_repair");
+        String savedBiz = com.fixlist.profile.BusinessTypes.normalize(
+                getStringSafe(prefs, "business_type", "mobile_repair"));
         spinnerBusiness.setText(businessLabels[bizKeyToIndex(savedBiz)], false);
         spinnerBusiness.setOnItemClickListener((parent, view, position, id) -> {
             prefs.edit().putString("business_type", businessKeys[position]).apply();
@@ -1670,11 +1671,13 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void syncProfileToFirebase() {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        String biz = getStringSafe(prefs, "business_type", "mobile_repair");
+        String biz = com.fixlist.profile.BusinessTypes.normalize(
+                getStringSafe(prefs, "business_type", "mobile_repair"));
         int theme = prefs.getInt("theme_mode", 2);
         int lang = prefs.getInt("language", 0);
         profileSync.saveProfile(biz, theme, lang);
         profileSync.savePayoutSettings(prefs);
+        profileSync.saveBusinessProfiles(prefs);
     }
 
     private void loadProfileFromFirebaseAndApply() {
@@ -1687,11 +1690,12 @@ public class SettingsActivity extends AppCompatActivity {
                 }
                 SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
                 prefs.edit()
-                        .putString("business_type", businessType)
+                        .putString("business_type", com.fixlist.profile.BusinessTypes.normalize(businessType))
                         .putInt("theme_mode", themeMode)
                         .putInt("language", language)
                         .apply();
-                profileSync.loadPayoutSettings(prefs, () -> recreate());
+                profileSync.loadBusinessProfiles(prefs,
+                        () -> profileSync.loadPayoutSettings(prefs, () -> recreate()));
             }
 
             @Override

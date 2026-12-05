@@ -134,7 +134,7 @@ public class OnboardingActivity extends AppCompatActivity {
         // чтобы на других устройствах при входе он подтянулся автоматически.
         if (authHelper.isLoggedIn()) {
             android.content.SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-            String biz = prefs.getString(KEY_BUSINESS, "mobile_repair");
+            String biz = com.fixlist.profile.ProfileStore.getBusinessType(prefs);
             int theme = prefs.getInt("theme_mode", 2);
             int lang = prefs.getInt("language", 0);
             profileSync.saveProfile(biz, theme, lang);
@@ -159,10 +159,11 @@ public class OnboardingActivity extends AppCompatActivity {
                     return;
                 }
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                        .putString(KEY_BUSINESS, businessType)
+                        .putString(KEY_BUSINESS, com.fixlist.profile.BusinessTypes.normalize(businessType))
                         .putInt("theme_mode", themeMode)
                         .putInt("language", language)
                         .apply();
+                profileSync.loadBusinessProfiles(getSharedPreferences(PREFS, MODE_PRIVATE), () -> {});
                 profileSync.loadPayoutSettings(getSharedPreferences(PREFS, MODE_PRIVATE), () -> {});
                 new FirebaseDataSync().pullAllData(OnboardingActivity.this, new FirebaseDataSync.SyncCallback() {
                     @Override
@@ -201,8 +202,8 @@ public class OnboardingActivity extends AppCompatActivity {
 
     private String getSavedBusinessType() {
         try {
-            return getSharedPreferences(PREFS, MODE_PRIVATE)
-                    .getString(KEY_BUSINESS, "mobile_repair");
+            return com.fixlist.profile.BusinessTypes.normalize(getSharedPreferences(PREFS, MODE_PRIVATE)
+                    .getString(KEY_BUSINESS, "mobile_repair"));
         } catch (ClassCastException e) {
             getSharedPreferences(PREFS, MODE_PRIVATE)
                     .edit().remove(KEY_BUSINESS).apply();

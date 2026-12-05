@@ -113,6 +113,10 @@ public class JsonExportHelper {
             }
             root.put("stock_receipts", jRec);
 
+            // Выбранный тип бизнеса и профили полей карточки заказа (настройки, а не таблицы БД).
+            com.fixlist.profile.ProfileStore.exportTo(root,
+                    ctx.getSharedPreferences(com.fixlist.profile.ProfileStore.PREFS_NAME, Context.MODE_PRIVATE));
+
             try (OutputStream os=ctx.getContentResolver().openOutputStream(uri);
                  OutputStreamWriter w=new OutputStreamWriter(os,"UTF-8")) {
                 w.write(root.toString(2)); w.flush(); return true;

@@ -179,6 +179,11 @@ public class JsonImportHelper {
                     db.orderDao().insertOrderWithItems(order, items);
                 }
             }
+            // Тип бизнеса и профили полей. Старые бэкапы без этих ключей настройки не меняют.
+            // Делается после заказов: при ошибке выше настройки остаются прежними.
+            com.fixlist.profile.ProfileStore.importFrom(root,
+                    ctx.getSharedPreferences(com.fixlist.profile.ProfileStore.PREFS_NAME, Context.MODE_PRIVATE));
+
             // Утечка файлов (аудит, пункт 3, системный случай): бэкап не содержит фото
             // (см. JsonExportHelper) — после полной замены parts/orders выше все ранее
             // сохранённые файлы в order_photos гарантированно ни на что не ссылаются.

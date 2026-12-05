@@ -910,7 +910,8 @@ public class OrdersFragment extends Fragment {
      */
     private String getBusinessType() {
         SharedPreferences prefs = requireContext().getSharedPreferences("fixlist_settings", Context.MODE_PRIVATE);
-        return prefs.getString("business_type", "mobile_repair");
+        // Нормализация: химчистка, ателье и прочие снятые типы читаются как «ремонт».
+        return com.fixlist.profile.ProfileStore.getBusinessType(prefs);
     }
 
     /**

@@ -1,0 +1,336 @@
+package com.fixlist.profile;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import com.fixlist.data.database.entity.Order;
+
+import org.json.JSONObject;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TimeZone;
+
+public class OrderFieldCodecTest {
+
+    private BusinessProfile repair;
+    private BusinessProfile auto;
+
+    @Before
+    public void setUp() {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        repair = BusinessProfile.defaultFor("mobile_repair");
+        auto = BusinessProfile.defaultFor("auto_service");
+    }
+
+    private static Map<String, String> map(String... kv) {
+        Map<String, String> m = new HashMap<>();
+        for (int i = 0; i < kv.length; i += 2) m.put(kv[i], kv[i + 1]);
+        return m;
+    }
+
+    private static Order legacyOrder(String device, String problem) {
+        Order o = new Order();
+        o.setDeviceInfo(device);
+        o.setProblem(problem);
+        return o;
+    }
+
+    // ---------------------------------------------------- чтение старых заказов
+
+    @Test
+    public void legacyRepairOrderIsReadAsWholeColumns() {
+        Map<String, String> v = OrderFieldCodec.read(legacyOrder("iPhone 12", "Не включается"), repair);
+        assertEquals("iPhone 12", v.get("device"));
+        assertEquals("Не включается", v.get("problem"));
+    }
+
+    @Test
+    public void legacyAutoOrderInRussianIsParsed() {
+        Order o = legacyOrder("Марка: Lada, VIN: X1, Гос.номер: А123, Пробег: 100", "Замена масла");
+        Map<String, String> v = OrderFieldCodec.read(o, auto);
+        assertEquals("Lada", v.get("model"));
+        assertEquals("X1", v.get("vin"));
+        assertEquals("А123", v.get("plate"));
+        assertEquals("100", v.get("mileage"));
+        assertEquals("Замена масла", v.get("work_type"));
+    }
+
+    @Test
+    public void legacyAutoOrderInEnglishIsParsed() {
+        Order o = legacyOrder("Model: Kia, VIN: V2, Plate: B7, Mileage: 55", "Oil change");
+        Map<String, String> v = OrderFieldCodec.read(o, auto);
+        assertEquals("Kia", v.get("model"));
+        assertEquals("V2", v.get("vin"));
+        assertEquals("B7", v.get("plate"));
+        assertEquals("55", v.get("mileage"));
+        assertEquals("Oil change", v.get("work_type"));
+    }
+
+    @Test
+    public void legacyOrderWithMissingPartsGivesEmptyValues() {
+        Map<String, String> v = OrderFieldCodec.read(legacyOrder("Марка: Lada", ""), auto);
+        assertEquals("Lada", v.get("model"));
+        assertEquals("", v.get("vin"));
+        assertEquals("", v.get("work_type"));
+    }
+
+    @Test
+    public void nullColumnsDoNotCrash() {
+        Order o = new Order();
+        o.setDeviceInfo(null);
+        o.setProblem(null);
+        assertEquals("", OrderFieldCodec.read(o, repair).get("device"));
+    }
+
+    @Test
+    public void customFieldsWinOverLegacyColumns() {
+        Order o = legacyOrder("устаревшее", "устаревшее");
+        o.setCustomFields("{\"device\":\"Pixel\",\"problem\":\"Экран\"}");
+        Map<String, String> v = OrderFieldCodec.read(o, repair);
+        assertEquals("Pixel", v.get("device"));
+        assertEquals("Экран", v.get("problem"));
+    }
+
+    @Test
+    public void malformedCustomFieldsFallBackToLegacy() {
+        Order o = legacyOrder("iPhone", "Экран");
+        o.setCustomFields("это не json");
+        assertEquals("iPhone", OrderFieldCodec.read(o, repair).get("device"));
+    }
+
+    @Test
+    public void blankCustomFieldsFallBackToLegacy() {
+        Order o = legacyOrder("iPhone", "Экран");
+        o.setCustomFields("   ");
+        assertEquals("iPhone", OrderFieldCodec.read(o, repair).get("device"));
+    }
+
+    // ---------------------------------------------------- запись
+
+    @Test
+    public void writeRepairKeepsColumnsAsBefore() {
+        Order o = new Order();
+        OrderFieldCodec.write(o, repair, map("device", "iPhone 12", "problem", "Экран"), "ru");
+        assertEquals("iPhone 12", o.getDeviceInfo());
+        assertEquals("Экран", o.getProblem());
+        assertNotNull(o.getCustomFields());
+    }
+
+    @Test
+    public void writeAutoGivesTheSameGluedStringAsOldForm() {
+        Order o = new Order();
+        Map<String, String> v = map("model", "Lada", "vin", "X1", "plate", "А123", "mileage", "100",
+                "work_type", "Замена масла");
+        OrderFieldCodec.write(o, auto, v, "ru");
+        assertEquals("Марка: Lada, VIN: X1, Гос.номер: А123, Пробег: 100", o.getDeviceInfo());
+        assertEquals("Замена масла", o.getProblem());
+
+        Order en = new Order();
+        OrderFieldCodec.write(en, auto, v, "en");
+        assertEquals("Model: Lada, VIN: X1, Plate: А123, Mileage: 100", en.getDeviceInfo());
+    }
+
+    @Test
+    public void writtenValuesReadBackExactly() {
+        Order o = new Order();
+        Map<String, String> v = map("model", "Lada", "vin", "X1", "plate", "А123", "mileage", "100",
+                "work_type", "Замена масла");
+        OrderFieldCodec.write(o, auto, v, "ru");
+        Map<String, String> back = OrderFieldCodec.read(o, auto);
+        for (Map.Entry<String, String> e : v.entrySet()) {
+            assertEquals(e.getValue(), back.get(e.getKey()));
+        }
+    }
+
+    @Test
+    public void valueWithCommaAndColonSurvives() {
+        Order o = new Order();
+        OrderFieldCodec.write(o, auto, map("model", "Toyota, Corolla: 2019", "vin", "X1"), "ru");
+        Map<String, String> back = OrderFieldCodec.read(o, auto);
+        assertEquals("Toyota, Corolla: 2019", back.get("model"));
+        assertEquals("X1", back.get("vin"));
+    }
+
+    @Test
+    public void blankValuesAreNotStored() {
+        Order o = new Order();
+        OrderFieldCodec.write(o, repair, map("device", "iPhone", "problem", "   "), "ru");
+        JSONObject json = parse(o.getCustomFields());
+        assertTrue(json.has("device"));
+        assertTrue(!json.has("problem"));
+        assertEquals("", o.getProblem());
+    }
+
+    @Test
+    public void clearingEveryFieldResetsCustomFieldsToNull() {
+        Order o = new Order();
+        OrderFieldCodec.write(o, repair, map("device", "iPhone"), "ru");
+        OrderFieldCodec.write(o, repair, map("device", ""), "ru");
+        assertNull(o.getCustomFields());
+        assertEquals("", o.getDeviceInfo());
+    }
+
+    @Test
+    public void fieldsMissingFromValuesKeepTheirValue() {
+        Order o = new Order();
+        OrderFieldCodec.write(o, repair, map("device", "iPhone", "problem", "Экран"), "ru");
+        OrderFieldCodec.write(o, repair, map("problem", "Батарея"), "ru");
+        assertEquals("iPhone", OrderFieldCodec.read(o, repair).get("device"));
+        assertEquals("Батарея", OrderFieldCodec.read(o, repair).get("problem"));
+    }
+
+    @Test
+    public void unknownKeysInValuesAreIgnored() {
+        Order o = new Order();
+        OrderFieldCodec.write(o, repair, map("device", "iPhone", "ghost", "x"), "ru");
+        assertTrue(!parse(o.getCustomFields()).has("ghost"));
+    }
+
+    @Test
+    public void nullValuesMapDoesNotCrash() {
+        Order o = legacyOrder("iPhone", "Экран");
+        OrderFieldCodec.write(o, repair, null, "ru");
+        assertEquals("iPhone", o.getDeviceInfo());
+        assertEquals("Экран", o.getProblem());
+    }
+
+    // ---------------------------------------------------- поля владельца
+
+    @Test
+    public void customFieldIsAppendedToDeviceColumnWithItsLabel() {
+        FieldDef color = repair.addCustomField(FieldType.TEXT, "Цвет", "Color");
+        Order o = new Order();
+        Map<String, String> v = map("device", "iPhone 12", color.key, "Чёрный, матовый");
+        OrderFieldCodec.write(o, repair, v, "ru");
+        assertEquals("iPhone 12, Цвет: Чёрный, матовый", o.getDeviceInfo());
+        assertEquals("Чёрный, матовый", OrderFieldCodec.read(o, repair).get(color.key));
+
+        Order en = new Order();
+        OrderFieldCodec.write(en, repair, v, "en");
+        assertEquals("iPhone 12, Color: Чёрный, матовый", en.getDeviceInfo());
+    }
+
+    @Test
+    public void choiceIsStoredAsIdAndShownByLabel() {
+        FieldDef color = repair.addCustomField(FieldType.CHOICE, "Цвет", "Color");
+        FieldDef.Option black = color.addOption("Чёрный", "Black");
+        Order o = new Order();
+        OrderFieldCodec.write(o, repair, map("device", "iPhone", color.key, black.id), "ru");
+        assertEquals(black.id, parse(o.getCustomFields()).optString(color.key));
+        assertEquals("iPhone, Цвет: Чёрный", o.getDeviceInfo());
+
+        // переименование варианта меняет показ, но не сохранённое значение
+        black.ru = "Графит";
+        OrderFieldCodec.write(o, repair, map("device", "iPhone"), "ru");
+        assertEquals(black.id, OrderFieldCodec.read(o, repair).get(color.key));
+        assertEquals("iPhone, Цвет: Графит", o.getDeviceInfo());
+    }
+
+    @Test
+    public void unknownChoiceIdIsShownAsIs() {
+        FieldDef color = repair.addCustomField(FieldType.CHOICE, "Цвет", "Color");
+        assertEquals("o_gone", OrderFieldCodec.displayValue(color, "o_gone", "ru"));
+    }
+
+    @Test
+    public void numberUsesDotAsSeparator() {
+        FieldDef weight = repair.addCustomField(FieldType.NUMBER, "Вес", "Weight");
+        Order o = new Order();
+        OrderFieldCodec.write(o, repair, map("device", "Весы", weight.key, " 12,5 "), "ru");
+        assertEquals("12.5", OrderFieldCodec.read(o, repair).get(weight.key));
+    }
+
+    @Test
+    public void dateIsShownInReadableForm() {
+        FieldDef d = repair.addCustomField(FieldType.DATE, "Покупка", "Bought");
+        assertEquals("14.11.2023", OrderFieldCodec.displayValue(d, "1700000000000", "ru"));
+        assertEquals("11/14/2023", OrderFieldCodec.displayValue(d, "1700000000000", "en"));
+        assertEquals("не дата", OrderFieldCodec.displayValue(d, "не дата", "ru"));
+    }
+
+    @Test
+    public void customFieldWithoutLabelFallsBackToKey() {
+        FieldDef f = repair.addCustomField(FieldType.TEXT, "", "");
+        Order o = new Order();
+        OrderFieldCodec.write(o, repair, map("device", "X", f.key, "значение"), "ru");
+        assertEquals("X, " + f.key + ": значение", o.getDeviceInfo());
+    }
+
+    // ---------------------------------------------------- скрытые и удалённые поля
+
+    @Test
+    public void hiddenFieldValueIsNotLost() {
+        Order o = new Order();
+        OrderFieldCodec.write(o, auto, map("model", "Lada", "vin", "X1"), "ru");
+        auto.find("vin").visible = false;
+        OrderFieldCodec.write(o, auto, map("model", "Niva"), "ru");
+        assertEquals("X1", OrderFieldCodec.read(o, auto).get("vin"));
+        assertEquals("Марка: Niva, VIN: X1", o.getDeviceInfo());
+    }
+
+    @Test
+    public void legacyOrderKeepsHiddenValueAfterEditing() {
+        Order o = legacyOrder("Марка: Lada, VIN: X1, Гос.номер: А123, Пробег: 100", "Замена масла");
+        auto.find("vin").visible = false;
+        OrderFieldCodec.write(o, auto, map("work_type", "Диагностика"), "ru");
+        assertEquals("X1", OrderFieldCodec.read(o, auto).get("vin"));
+        assertEquals("Lada", OrderFieldCodec.read(o, auto).get("model"));
+        assertEquals("Диагностика", OrderFieldCodec.read(o, auto).get("work_type"));
+    }
+
+    @Test
+    public void valueOfFieldRemovedFromProfileStaysInStoredJson() {
+        FieldDef f = repair.addCustomField(FieldType.TEXT, "Метка", "");
+        Order o = new Order();
+        OrderFieldCodec.write(o, repair, map("device", "X", f.key, "важно"), "ru");
+        repair.removeCustomField(f.key);
+        OrderFieldCodec.write(o, repair, map("device", "Y"), "ru");
+        assertEquals("важно", parse(o.getCustomFields()).optString(f.key));
+        assertEquals("Y", o.getDeviceInfo());
+    }
+
+    // ---------------------------------------------------- обязательные поля
+
+    @Test
+    public void missingRequiredReportsEmptyRequiredFields() {
+        assertEquals(Collections.singletonList("device"),
+                OrderFieldCodec.missingRequired(repair, new HashMap<String, String>()));
+        assertEquals(Collections.singletonList("device"),
+                OrderFieldCodec.missingRequired(repair, map("device", "   ")));
+        assertEquals(Collections.<String>emptyList(),
+                OrderFieldCodec.missingRequired(repair, map("device", "iPhone")));
+        assertEquals(Collections.singletonList("device"),
+                OrderFieldCodec.missingRequired(repair, null));
+    }
+
+    @Test
+    public void hiddenRequiredFieldIsNotRequested() {
+        repair.find("device").visible = false;
+        assertEquals(Collections.<String>emptyList(),
+                OrderFieldCodec.missingRequired(repair, new HashMap<String, String>()));
+    }
+
+    @Test
+    public void customRequiredFieldIsRequested() {
+        FieldDef f = repair.addCustomField(FieldType.TEXT, "Метка", "");
+        f.required = true;
+        List<String> missing = OrderFieldCodec.missingRequired(repair, map("device", "X"));
+        assertEquals(Arrays.asList(f.key), missing);
+    }
+
+    private static JSONObject parse(String json) {
+        try {
+            return new JSONObject(json);
+        } catch (Exception e) {
+            throw new AssertionError("customFields is not JSON: " + json);
+        }
+    }
+}

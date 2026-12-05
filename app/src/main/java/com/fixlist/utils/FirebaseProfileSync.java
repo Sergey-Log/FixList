@@ -112,6 +112,43 @@ public class FirebaseProfileSync {
         rootRef.child(uid).child("settings").child("payout").setValue(payout);
     }
 
+    /**
+     * Сохраняет профили бизнеса (users/{uid}/businessProfiles/{пресет} = JSON-строка).
+     * Узел лежит рядом с settings, а не внутри него: saveProfile перезаписывает settings целиком.
+     * Каждый пресет пишется отдельно и только если он сохранялся локально, поэтому чужие записи
+     * в облаке этой операцией не стираются.
+     */
+    public void saveBusinessProfiles(@NonNull android.content.SharedPreferences prefs) {
+        String uid = currentUid();
+        if (uid == null) return;
+        for (Map.Entry<String, String> e : com.fixlist.profile.ProfileStore.getStoredProfiles(prefs).entrySet()) {
+            rootRef.child(uid).child("businessProfiles").child(e.getKey()).setValue(e.getValue());
+        }
+    }
+
+    /** Загружает профили бизнеса из облака в локальные SharedPreferences. */
+    public void loadBusinessProfiles(@NonNull android.content.SharedPreferences prefs, @NonNull Runnable onComplete) {
+        String uid = currentUid();
+        if (uid == null) { onComplete.run(); return; }
+
+        rootRef.child(uid).child("businessProfiles")
+                .addListenerForSingleValueEvent(new ValueEventListener() {
+                    @Override
+                    public void onDataChange(@NonNull DataSnapshot snapshot) {
+                        for (String preset : com.fixlist.profile.BusinessTypes.all()) {
+                            String json = snapshot.child(preset).getValue(String.class);
+                            if (json != null) com.fixlist.profile.ProfileStore.putStoredProfile(prefs, preset, json);
+                        }
+                        onComplete.run();
+                    }
+
+                    @Override
+                    public void onCancelled(@NonNull DatabaseError error) {
+                        onComplete.run();
+                    }
+                });
+    }
+
     /** Загружает настройки выплат из облака и записывает их в локальные SharedPreferences. */
     public void loadPayoutSettings(@NonNull android.content.SharedPreferences prefs, @NonNull Runnable onComplete) {
         String uid = currentUid();
