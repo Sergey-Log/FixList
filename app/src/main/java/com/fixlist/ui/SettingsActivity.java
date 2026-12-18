@@ -28,6 +28,7 @@ import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.widget.Toolbar;
 
 import com.fixlist.R;
+import com.fixlist.access.AccessManager;
 import com.fixlist.data.database.AppDatabase;
 import com.fixlist.data.database.entity.Employee;
 import com.fixlist.utils.FirebaseAuthHelper;
@@ -133,7 +134,23 @@ public class SettingsActivity extends AppCompatActivity {
         setupPayoutSettings();
         setupAbout();
 
+        applyOwnerOnlyVisibility();
         updateAuthUI();
+    }
+
+    /**
+     * Для не-владельца скрываем разделы аккаунта, бизнеса (тип, сотрудники, выплаты, шаблоны,
+     * редактор профиля, PIN) и резервного копирования (JSON и синхронизация).
+     * Тема, язык, «О приложении» и политика конфиденциальности остаются доступными всем.
+     */
+    private void applyOwnerOnlyVisibility() {
+        int ownerVis = AccessManager.isOwner() ? View.VISIBLE : View.GONE;
+        View cardAuth = findViewById(R.id.card_settings_auth);
+        if (cardAuth != null) cardAuth.setVisibility(ownerVis);
+        View cardBusiness = findViewById(R.id.card_settings_business);
+        if (cardBusiness != null) cardBusiness.setVisibility(ownerVis);
+        View cardBackup = findViewById(R.id.card_settings_backup);
+        if (cardBackup != null) cardBackup.setVisibility(ownerVis);
     }
 
     private void initAuthViews() {
@@ -601,6 +618,10 @@ public class SettingsActivity extends AppCompatActivity {
                 getStringSafe(prefs, "business_type", "mobile_repair"));
         spinnerBusiness.setText(businessLabels[bizKeyToIndex(savedBiz)], false);
         spinnerBusiness.setOnItemClickListener((parent, view, position, id) -> {
+            if (!AccessManager.isOwner()) {
+                Toast.makeText(this, R.string.access_owner_only, Toast.LENGTH_SHORT).show();
+                return;
+            }
             prefs.edit().putString("business_type", businessKeys[position]).apply();
             syncProfileToFirebase();
         });
@@ -643,7 +664,9 @@ public class SettingsActivity extends AppCompatActivity {
         spinnerLanguage.setOnItemClickListener((parent, view, position, id) -> {
             prefs.edit().putInt("language", position).apply();
             spinnerLanguage.setText(languageLabels[position], false);
-            syncProfileToFirebase();
+            if (AccessManager.isOwner()) {
+                syncProfileToFirebase();
+            }
             // ✅ Откладываем через post(), чтобы не запускать обновление экрана прямо
             // посреди закрытия выпадающего списка (тот же приём, что и для темы).
             // Экран сам обрабатывает смену языка через onConfigurationChanged()
@@ -668,6 +691,10 @@ public class SettingsActivity extends AppCompatActivity {
         spinnerBackupJson.setAdapter(backupAdapter);
         spinnerBackupJson.setOnItemClickListener((parent, view, position, id) -> {
             spinnerBackupJson.setText("", false);
+            if (!AccessManager.isOwner()) {
+                Toast.makeText(this, R.string.access_owner_only, Toast.LENGTH_SHORT).show();
+                return;
+            }
             if (position == 0) {
                 Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -694,6 +721,10 @@ public class SettingsActivity extends AppCompatActivity {
         spinnerSync.setAdapter(syncAdapter);
         spinnerSync.setOnItemClickListener((parent, view, position, id) -> {
             spinnerSync.setText("", false);
+            if (!AccessManager.isOwner()) {
+                Toast.makeText(this, R.string.access_owner_only, Toast.LENGTH_SHORT).show();
+                return;
+            }
             if (authHelper.getCurrentUser() == null) {
                 Toast.makeText(this, R.string.settings_sync_need_login, Toast.LENGTH_SHORT).show();
                 return;
@@ -754,8 +785,8 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void showPayoutRulesDialog() {
-        if (!com.fixlist.utils.PremiumAccessGate.isPremiumAvailable(this)) {
-            Toast.makeText(this, com.fixlist.utils.PremiumAccessGate.getUnavailableMessageRes(), Toast.LENGTH_SHORT).show();
+        if (!AccessManager.isOwner()) {
+            Toast.makeText(this, R.string.access_owner_only, Toast.LENGTH_SHORT).show();
             return;
         }
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -1118,8 +1149,13 @@ public class SettingsActivity extends AppCompatActivity {
         updateOwnerPinStatus();
 
         // Редактор полей карточки заказа (скрыть, переименовать, добавить свои поля)
-        findViewById(R.id.btn_profile_editor).setOnClickListener(v ->
-                startActivity(new android.content.Intent(this, com.fixlist.ui.settings.ProfileEditorActivity.class)));
+        findViewById(R.id.btn_profile_editor).setOnClickListener(v -> {
+            if (!AccessManager.isOwner()) {
+                Toast.makeText(this, R.string.access_owner_only, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            startActivity(new android.content.Intent(this, com.fixlist.ui.settings.ProfileEditorActivity.class));
+        });
         if (orderTemplatesLiveData == null) {
             orderTemplatesLiveData = AppDatabase.getInstance(this).orderTemplateDao().getAll();
             orderTemplatesLiveData.observe(this, this::updateOrderTemplatesStatusLabel);
@@ -1156,8 +1192,8 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void showEmployeesDialog() {
-        if (!com.fixlist.utils.PremiumAccessGate.isPremiumAvailable(this)) {
-            Toast.makeText(this, com.fixlist.utils.PremiumAccessGate.getUnavailableMessageRes(), Toast.LENGTH_SHORT).show();
+        if (!AccessManager.isOwner()) {
+            Toast.makeText(this, R.string.access_owner_only, Toast.LENGTH_SHORT).show();
             return;
         }
         LiveData<List<Employee>> liveData = AppDatabase.getInstance(this).employeeDao().getAll();
@@ -1331,6 +1367,10 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void showOrderTemplatesDialog() {
+        if (!AccessManager.isOwner()) {
+            Toast.makeText(this, R.string.access_owner_only, Toast.LENGTH_SHORT).show();
+            return;
+        }
         LiveData<List<com.fixlist.data.database.entity.OrderTemplate>> liveData =
                 AppDatabase.getInstance(this).orderTemplateDao().getAll();
         liveData.observe(this, new Observer<List<com.fixlist.data.database.entity.OrderTemplate>>() {

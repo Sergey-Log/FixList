@@ -24,6 +24,7 @@ import com.fixlist.access.AccessUser;
 import com.fixlist.access.EmployeePins;
 import com.fixlist.access.OwnerPinStore;
 import com.fixlist.access.PinHasher;
+import com.fixlist.access.SessionStore;
 import com.fixlist.data.database.AppDatabase;
 import com.fixlist.data.database.entity.Employee;
 import com.fixlist.profile.ProfileStore;
@@ -104,7 +105,8 @@ public final class AccessUi {
     /**
      * Вызывается при запуске. Если вход в этом запуске уже выполнен, сразу вызывает onReady.
      * Если ни PIN владельца, ни доступа сотрудников нет, приложение открывается как раньше от имени владельца.
-     * Иначе показывается вход: выбор пользователя и PIN.
+     * Иначе пробует восстановить последнего вошедшего пользователя из {@link SessionStore};
+     * если сессии нет или профиль больше недействителен, показывается выбор пользователя и PIN.
      */
     public static void requireLogin(final Activity activity, final Runnable onReady) {
         if (AccessManager.isLoggedIn()) {
@@ -119,7 +121,16 @@ public final class AccessUi {
             } else if (AccessPolicy.needsOwnerPinSetup(ownerHasPin, employees)) {
                 showSetOwnerPin(activity, PinMode.FORCED, () -> showLogin(activity, employees, false, onReady));
             } else {
-                showLogin(activity, employees, false, onReady);
+                SharedPreferences prefs = prefs(activity);
+                AccessUser restored = AccessPolicy.resolveSession(
+                        SessionStore.getSavedUserId(prefs), ownerHasPin, employees, ownerLabel(activity));
+                if (restored != null) {
+                    AccessManager.setCurrent(restored);
+                    onReady.run();
+                } else {
+                    SessionStore.clear(prefs);
+                    showLogin(activity, employees, false, onReady);
+                }
             }
         });
     }
@@ -176,7 +187,14 @@ public final class AccessUi {
                 .setView(view)
                 .setCancelable(cancelable)
                 .setPositiveButton(R.string.access_login_button, null);
-        if (cancelable) builder.setNegativeButton(R.string.action_cancel, null);
+        if (cancelable) {
+            builder.setNegativeButton(R.string.action_cancel, null);
+            builder.setNeutralButton(R.string.access_lock_button, (d, w) -> {
+                SessionStore.clear(prefs(activity));
+                AccessManager.reset();
+                onSuccess.run();
+            });
+        }
         final AlertDialog dialog = builder.create();
         dialog.show();
 
@@ -188,6 +206,7 @@ public final class AccessUi {
                 return;
             }
             AccessManager.setCurrent(user);
+            SessionStore.save(prefs(activity), user);
             dialog.dismiss();
             onSuccess.run();
         });
@@ -325,6 +344,12 @@ public final class AccessUi {
                 return;
             }
             OwnerPinStore.setPin(prefs, pin);
+            if (mode == PinMode.SETTINGS) {
+                // Владелец уже авторизован: запоминаем его сессию, чтобы при следующем запуске PIN не спрашивался.
+                AccessUser owner = AccessUser.owner(ownerLabel(activity));
+                AccessManager.setCurrent(owner);
+                SessionStore.save(prefs, owner);
+            }
             Toast.makeText(activity, R.string.access_pin_saved, Toast.LENGTH_SHORT).show();
             dialog.dismiss();
             if (onDone != null) onDone.run();
@@ -343,6 +368,8 @@ public final class AccessUi {
                         return;
                     }
                     OwnerPinStore.clear(prefs);
+                    SessionStore.clear(prefs);
+                    AccessManager.setCurrent(AccessUser.owner(null));
                     Toast.makeText(activity, R.string.access_pin_removed, Toast.LENGTH_SHORT).show();
                     dialog.dismiss();
                     if (onDone != null) onDone.run();

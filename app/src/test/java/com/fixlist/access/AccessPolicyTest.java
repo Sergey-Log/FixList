@@ -122,4 +122,26 @@ public class AccessPolicyTest {
         assertFalse(AccessManager.isLoggedIn());
         assertNull(AccessManager.current().name);
     }
+
+    @Test
+    public void tabPermissionsMatchViewRightsAndPriority() {
+        AccessUser owner = AccessUser.owner("Владелец");
+        assertTrue(AccessPolicy.allTabsAllowed(owner));
+        assertEquals(AccessPolicy.TAB_ORDERS, AccessPolicy.firstAllowedTab(owner));
+
+        AccessUser stockOnly = AccessUser.employee(1, "Склад", Permission.STOCK_VIEW.mask());
+        assertFalse(AccessPolicy.allTabsAllowed(stockOnly));
+        assertTrue(AccessPolicy.isTabAllowed(stockOnly, AccessPolicy.TAB_WAREHOUSE));
+        assertFalse(AccessPolicy.isTabAllowed(stockOnly, AccessPolicy.TAB_ORDERS));
+        assertFalse(AccessPolicy.isTabAllowed(stockOnly, AccessPolicy.TAB_CLIENTS));
+        assertEquals(AccessPolicy.TAB_WAREHOUSE, AccessPolicy.firstAllowedTab(stockOnly));
+
+        AccessUser clientsOnly = AccessUser.employee(2, "Клиенты", Permission.CLIENTS_VIEW.mask());
+        assertEquals(AccessPolicy.TAB_CLIENTS, AccessPolicy.firstAllowedTab(clientsOnly));
+
+        AccessUser noTabs = AccessUser.employee(3, "Пустой", Permission.REPORTS.mask());
+        assertEquals(-1, AccessPolicy.firstAllowedTab(noTabs));
+        assertFalse(AccessPolicy.isTabAllowed(null, AccessPolicy.TAB_ORDERS));
+        assertEquals(-1, AccessPolicy.firstAllowedTab(null));
+    }
 }

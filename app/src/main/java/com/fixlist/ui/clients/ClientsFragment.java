@@ -21,6 +21,8 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.fixlist.R;
+import com.fixlist.access.AccessManager;
+import com.fixlist.access.Permission;
 import com.fixlist.data.database.AppDatabase;
 import com.fixlist.data.database.entity.Client;
 import com.fixlist.data.database.entity.HistoryLog;
@@ -75,6 +77,20 @@ public class ClientsFragment extends Fragment implements com.fixlist.ui.HistoryL
         setupViewModel();
         setupFab();
         setupSearch();
+        applyPermissions();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        applyPermissions();
+    }
+
+    /** Применяет права текущего пользователя к кнопкам редактирования клиентов. */
+    public void applyPermissions() {
+        if (fabAddClient != null) {
+            fabAddClient.setVisibility(AccessManager.can(Permission.CLIENTS_EDIT) ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void setupRecyclerView() {
@@ -204,6 +220,10 @@ public class ClientsFragment extends Fragment implements com.fixlist.ui.HistoryL
      * Диалог создания/редактирования клиента.
      */
     private void showClientDialog(@Nullable Client client) {
+        if (!AccessManager.can(Permission.CLIENTS_EDIT)) {
+            Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
+            return;
+        }
         View form = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_client_form, null);
 
         EditText editName = form.findViewById(R.id.edit_client_name);
@@ -333,13 +353,15 @@ public class ClientsFragment extends Fragment implements com.fixlist.ui.HistoryL
                     details.append("\nЗаметки:\n").append(fullClient.getNotes());
                 }
 
-                new AlertDialog.Builder(requireContext())
+                AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
                         .setTitle(getString(R.string.client_detail_title))
                         .setMessage(details.toString())
-                        .setPositiveButton(R.string.action_cancel, (d, which) -> d.dismiss())
-                        .setNeutralButton(R.string.action_edit, (d, which) -> showClientDialog(fullClient))
-                        .setNegativeButton(R.string.action_delete, (d, which) -> showDeleteConfirm(fullClient))
-                        .show();
+                        .setPositiveButton(R.string.action_cancel, (d, which) -> d.dismiss());
+                if (AccessManager.can(Permission.CLIENTS_EDIT)) {
+                    builder.setNeutralButton(R.string.action_edit, (d, which) -> showClientDialog(fullClient));
+                    builder.setNegativeButton(R.string.action_delete, (d, which) -> showDeleteConfirm(fullClient));
+                }
+                builder.show();
             }
         });
     }
@@ -394,6 +416,10 @@ public class ClientsFragment extends Fragment implements com.fixlist.ui.HistoryL
      * Подтверждение удаления.
      */
     private void showDeleteConfirm(Client client) {
+        if (!AccessManager.can(Permission.CLIENTS_EDIT)) {
+            Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
+            return;
+        }
         new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.dialog_confirm_delete)
                 .setMessage(getString(R.string.client_delete_confirm_message, client.getName()))

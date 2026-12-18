@@ -50,6 +50,7 @@
 
             <!-- Карточка: Аккаунт -->
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_settings_auth"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="16dp"
@@ -155,6 +156,7 @@
 
             <!-- Карточка: Бизнес -->
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_settings_business"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="16dp"
@@ -650,6 +652,7 @@
 
             <!-- Карточка: Резервное копирование -->
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_settings_backup"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="16dp"

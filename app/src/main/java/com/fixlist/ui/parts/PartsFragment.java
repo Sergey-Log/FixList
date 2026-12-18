@@ -23,6 +23,8 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.fixlist.R;
+import com.fixlist.access.AccessManager;
+import com.fixlist.access.Permission;
 import com.fixlist.data.database.AppDatabase;
 import com.fixlist.data.database.entity.HistoryLog;
 import com.fixlist.data.database.entity.Part;
@@ -114,6 +116,20 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
         setupViewModel();
         setupFab();
         setupSearch();
+        applyPermissions();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        applyPermissions();
+    }
+
+    /** Применяет права текущего пользователя к кнопкам редактирования склада. */
+    public void applyPermissions() {
+        if (fabAdd != null) {
+            fabAdd.setVisibility(AccessManager.can(Permission.STOCK_EDIT) ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void setupRecyclerView() {
@@ -212,6 +228,7 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
      * такой же стиль, как у клиентов и заказов: Редактировать / Удалить / Отмена.
      */
     private void showPartDetails(@NonNull Part part) {
+        boolean canEdit = AccessManager.can(Permission.STOCK_EDIT);
         StringBuilder details = new StringBuilder();
         details.append(getString(R.string.part_detail_name, part.getName())).append("\n\n");
         if (part.getArticle() != null && !part.getArticle().isEmpty()) {
@@ -224,21 +241,29 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
         }
         details.append(getString(R.string.part_detail_sell_price,
                 String.format("%.0f ₽", part.getSellPrice())));
-        details.append("\n\n").append(getString(R.string.part_stock_movement_hint));
+        if (canEdit) {
+            details.append("\n\n").append(getString(R.string.part_stock_movement_hint));
+        }
 
-        new AlertDialog.Builder(requireContext())
+        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.part_detail_title)
                 .setMessage(details.toString())
-                .setPositiveButton(R.string.action_cancel, (d, which) -> d.dismiss())
-                .setNeutralButton(R.string.action_edit, (d, which) -> showEditPartDialog(part))
-                .setNegativeButton(R.string.action_delete, (d, which) -> showDeleteConfirmation(part))
-                .show();
+                .setPositiveButton(R.string.action_cancel, (d, which) -> d.dismiss());
+        if (canEdit) {
+            builder.setNeutralButton(R.string.action_edit, (d, which) -> showEditPartDialog(part));
+            builder.setNegativeButton(R.string.action_delete, (d, which) -> showDeleteConfirmation(part));
+        }
+        builder.show();
     }
 
     /**
      * ✅ Универсальный диалог создания/редактирования запчасти с фото и ценой продажи.
      */
     private void showPartDialog(@Nullable Part originalPart) {
+        if (!AccessManager.can(Permission.STOCK_EDIT)) {
+            Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
+            return;
+        }
         // Работаем с независимой копией, чтобы не мутировать объект,
         // на который ссылается адаптер списка (иначе DiffUtil не увидит изменений)
         final Part existingPart = (originalPart != null) ? new Part(originalPart) : null;
@@ -456,6 +481,10 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
     }
 
     private void showDeleteConfirmation(@NonNull Part part) {
+        if (!AccessManager.can(Permission.STOCK_EDIT)) {
+            Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
+            return;
+        }
         new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.part_delete_confirm_title)
                 .setMessage(getString(R.string.part_delete_confirm_message, part.getName()))
@@ -539,6 +568,10 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
      * нажатию на карточку запчасти (см. {@link #showPartDetails} — там есть подсказка).
      */
     private void showStockMovementDialog(@NonNull Part part) {
+        if (!AccessManager.can(Permission.STOCK_EDIT)) {
+            Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
+            return;
+        }
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         LinearLayout form = new LinearLayout(requireContext());
         form.setOrientation(LinearLayout.VERTICAL);

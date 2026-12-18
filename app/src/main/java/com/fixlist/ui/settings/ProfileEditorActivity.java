@@ -18,6 +18,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.fixlist.R;
+import com.fixlist.access.AccessManager;
 import com.fixlist.profile.BusinessProfile;
 import com.fixlist.profile.BusinessTypes;
 import com.fixlist.profile.FieldDef;
@@ -51,6 +52,11 @@ public class ProfileEditorActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!AccessManager.isOwner()) {
+            Toast.makeText(this, R.string.access_owner_only, Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
         setContentView(R.layout.activity_profile_editor);
 
         lang = OrderFormBuilder.detectLang(this);

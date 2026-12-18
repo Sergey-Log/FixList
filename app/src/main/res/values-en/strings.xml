@@ -268,6 +268,10 @@
     <string name="access_login_no_pin_employee">No PIN is set for this user. Ask the owner to set one.</string>
     <string name="access_login_forgot">Forgot PIN?</string>
     <string name="access_switch_user">Switch user</string>
+    <string name="access_lock_button">Lock</string>
+    <string name="access_no_permission">Insufficient permissions</string>
+    <string name="access_no_sections_title">No available sections</string>
+    <string name="access_no_sections_message">No sections are enabled for your account. Switch user or ask the owner to grant permissions.</string>
     <string name="access_forgot_title">Forgot PIN?</string>
     <string name="access_forgot_employee_hint">An employee\'s PIN is reset by the owner: sign in as the owner and open Settings → Employees → Access.</string>
     <string name="access_forgot_owner_account">Enter the password of the account %1$s to set a new owner PIN.</string>
@@ -289,7 +293,7 @@
     <string name="access_pin_forgot_note">If you forget the owner PIN: when signed in to a cloud account you can set a new one using the account password. Without an account the only option is clearing the app data (all data will be deleted), so make a JSON export in advance.</string>
     <string name="access_owner_only">This is available to the owner only</string>
     <string name="settings_access_pin">Owner PIN</string>
-    <string name="settings_access_pin_hint">Sign-in at launch and user switching</string>
+    <string name="settings_access_pin_hint">Profile login and user switching</string>
     <string name="settings_access_pin_set">Set</string>
     <string name="settings_access_pin_unset">Not set</string>
     <string name="employee_access_button">Access</string>

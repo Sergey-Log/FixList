@@ -268,6 +268,10 @@
     <string name="access_login_no_pin_employee">Для этого пользователя PIN не задан. Попросите владельца задать его.</string>
     <string name="access_login_forgot">Забыли PIN?</string>
     <string name="access_switch_user">Сменить пользователя</string>
+    <string name="access_lock_button">Заблокировать</string>
+    <string name="access_no_permission">Недостаточно прав</string>
+    <string name="access_no_sections_title">Нет доступных разделов</string>
+    <string name="access_no_sections_message">Для вашей учётной записи не открыт ни один раздел. Смените пользователя или попросите владельца выдать права.</string>
     <string name="access_forgot_title">Забыли PIN?</string>
     <string name="access_forgot_employee_hint">PIN сотрудника сбрасывает владелец: войдите как владелец и откройте Настройки → Сотрудники → Доступ.</string>
     <string name="access_forgot_owner_account">Введите пароль аккаунта %1$s, чтобы задать новый PIN владельца.</string>
@@ -289,7 +293,7 @@
     <string name="access_pin_forgot_note">Если забудете PIN владельца: при входе в облачный аккаунт его можно задать заново по паролю аккаунта. Без аккаунта поможет только очистка данных приложения (все данные будут удалены), поэтому заранее сделайте JSON-экспорт.</string>
     <string name="access_owner_only">Это доступно только владельцу</string>
     <string name="settings_access_pin">PIN владельца</string>
-    <string name="settings_access_pin_hint">Вход при запуске и смена пользователя</string>
+    <string name="settings_access_pin_hint">Вход в профиль и смена пользователя</string>
     <string name="settings_access_pin_set">Задан</string>
     <string name="settings_access_pin_unset">Не задан</string>
     <string name="employee_access_button">Доступ</string>

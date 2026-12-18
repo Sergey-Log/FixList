@@ -14,11 +14,17 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import androidx.viewpager2.widget.ViewPager2;
 import com.fixlist.R;
+import com.fixlist.access.AccessManager;
+import com.fixlist.access.AccessPolicy;
+import com.fixlist.access.AccessUser;
+import com.fixlist.access.Permission;
 import com.fixlist.profile.BusinessProfile;
 import com.fixlist.profile.ProfileStore;
 import com.fixlist.profile.Terms;
+import com.fixlist.ui.clients.ClientsFragment;
 import com.fixlist.ui.orders.OrderFormBuilder;
 import com.fixlist.ui.orders.OrdersFragment;
+import com.fixlist.ui.parts.PartsFragment;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
@@ -30,6 +36,7 @@ public class MainActivity extends AppCompatActivity {
     private FloatingActionButton btnSettings;
     private MaterialButton btnShiftReport;
     private MaterialButton btnHistory;
+    private androidx.appcompat.app.AlertDialog noSectionsDialog;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -70,8 +77,12 @@ public class MainActivity extends AppCompatActivity {
         btnSettings.setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
 
-        // Кнопка отчёта (только на вкладке Заказы)
+        // Кнопка отчёта (только на вкладке Заказы при наличии права REPORTS)
         btnShiftReport.setOnClickListener(v -> {
+            if (!AccessManager.can(Permission.REPORTS)) {
+                android.widget.Toast.makeText(this, R.string.access_no_permission, android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
             Fragment current = getSupportFragmentManager()
                     .findFragmentByTag("f" + viewPager.getCurrentItem());
             if (current instanceof OrdersFragment) {
@@ -167,10 +178,11 @@ public class MainActivity extends AppCompatActivity {
         final View root = findViewById(R.id.main);
         final View switchUser = findViewById(R.id.btn_switch_user);
         switchUser.setOnClickListener(v -> com.fixlist.ui.access.AccessUi.switchUser(this, this::recreate));
-        if (!com.fixlist.access.AccessManager.isLoggedIn()) root.setVisibility(View.INVISIBLE);
+        if (!AccessManager.isLoggedIn()) root.setVisibility(View.INVISIBLE);
         com.fixlist.ui.access.AccessUi.requireLogin(this, () -> {
             root.setVisibility(View.VISIBLE);
             com.fixlist.ui.access.AccessUi.refreshSwitchButton(this, switchUser);
+            applyAccessPermissions();
         });
     }
 
@@ -180,8 +192,90 @@ public class MainActivity extends AppCompatActivity {
         // Владелец мог переименовать вкладки в редакторе профиля (Настройки → Поля карточки заказа).
         applyTerms();
         // ...и включить или выключить вход по PIN в настройках.
-        if (com.fixlist.access.AccessManager.isLoggedIn()) {
+        if (AccessManager.isLoggedIn()) {
             com.fixlist.ui.access.AccessUi.refreshSwitchButton(this, findViewById(R.id.btn_switch_user));
+            applyAccessPermissions();
+        }
+    }
+
+    /** Применяет права текущего пользователя ко вкладкам, свайпу, кнопкам шапки и открытым фрагментам. */
+    private void applyAccessPermissions() {
+        if (bottomNavigation == null || viewPager == null) return;
+        AccessUser user = AccessManager.current();
+
+        MenuItem warehouseItem = bottomNavigation.getMenu().findItem(R.id.nav_warehouse);
+        if (warehouseItem != null) warehouseItem.setVisible(user.can(Permission.STOCK_VIEW));
+        MenuItem ordersItem = bottomNavigation.getMenu().findItem(R.id.nav_orders);
+        if (ordersItem != null) ordersItem.setVisible(user.can(Permission.ORDERS_VIEW));
+        MenuItem clientsItem = bottomNavigation.getMenu().findItem(R.id.nav_clients);
+        if (clientsItem != null) clientsItem.setVisible(user.can(Permission.CLIENTS_VIEW));
+
+        int firstAllowed = AccessPolicy.firstAllowedTab(user);
+        if (firstAllowed < 0) {
+            viewPager.setVisibility(View.GONE);
+            bottomNavigation.setVisibility(View.GONE);
+            btnShiftReport.setVisibility(View.GONE);
+            btnHistory.setVisibility(View.GONE);
+            showNoSectionsDialog();
+            return;
+        }
+
+        if (noSectionsDialog != null && noSectionsDialog.isShowing()) {
+            noSectionsDialog.dismiss();
+        }
+        viewPager.setVisibility(View.VISIBLE);
+        bottomNavigation.setVisibility(View.VISIBLE);
+        // Свайп оставляем только если открыты все три раздела, чтобы свайпом нельзя было попасть на скрытую вкладку.
+        viewPager.setUserInputEnabled(AccessPolicy.allTabsAllowed(user));
+
+        int currentPos = viewPager.getCurrentItem();
+        if (!AccessPolicy.isTabAllowed(user, currentPos)) {
+            currentPos = firstAllowed;
+            viewPager.setCurrentItem(currentPos, false);
+            bottomNavigation.setSelectedItemId(menuIdForPosition(currentPos));
+        }
+        updateTopBarButtons(currentPos);
+        refreshFragmentPermissions();
+    }
+
+    private void showNoSectionsDialog() {
+        if (isFinishing() || isDestroyed()) return;
+        if (noSectionsDialog != null && noSectionsDialog.isShowing()) return;
+        noSectionsDialog = new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(R.string.access_no_sections_title)
+                .setMessage(R.string.access_no_sections_message)
+                .setCancelable(false)
+                .setPositiveButton(R.string.access_switch_user, (d, which) ->
+                        com.fixlist.ui.access.AccessUi.switchUser(this, this::recreate))
+                .create();
+        noSectionsDialog.show();
+    }
+
+    private void refreshFragmentPermissions() {
+        for (int i = 0; i < 3; i++) {
+            Fragment f = getSupportFragmentManager().findFragmentByTag("f" + i);
+            if (f instanceof PartsFragment) ((PartsFragment) f).applyPermissions();
+            else if (f instanceof OrdersFragment) ((OrdersFragment) f).applyPermissions();
+            else if (f instanceof ClientsFragment) ((ClientsFragment) f).applyPermissions();
+        }
+    }
+
+    private void updateTopBarButtons(int position) {
+        if (position == AccessPolicy.TAB_ORDERS) {
+            btnShiftReport.setVisibility(AccessManager.can(Permission.REPORTS) ? View.VISIBLE : View.GONE);
+            btnHistory.setVisibility(View.GONE);
+        } else {
+            btnShiftReport.setVisibility(View.GONE);
+            btnHistory.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private static int menuIdForPosition(int position) {
+        switch (position) {
+            case AccessPolicy.TAB_WAREHOUSE: return R.id.nav_warehouse;
+            case AccessPolicy.TAB_ORDERS:    return R.id.nav_orders;
+            case AccessPolicy.TAB_CLIENTS:   return R.id.nav_clients;
+            default:                         return R.id.nav_warehouse;
         }
     }
 
@@ -201,21 +295,18 @@ public class MainActivity extends AppCompatActivity {
             int position;
             int id = item.getItemId();
             if (id == R.id.nav_warehouse) {
-                position = 0;
-                btnShiftReport.setVisibility(View.GONE);
-                btnHistory.setVisibility(View.VISIBLE);
+                position = AccessPolicy.TAB_WAREHOUSE;
             } else if (id == R.id.nav_orders) {
-                position = 1;
-                btnShiftReport.setVisibility(View.VISIBLE);
-                btnHistory.setVisibility(View.GONE);
+                position = AccessPolicy.TAB_ORDERS;
             } else if (id == R.id.nav_clients) {
-                position = 2;
-                btnShiftReport.setVisibility(View.GONE);
-                btnHistory.setVisibility(View.VISIBLE);
+                position = AccessPolicy.TAB_CLIENTS;
             } else {
                 return false;
             }
-
+            if (AccessManager.isLoggedIn() && !AccessPolicy.isTabAllowed(AccessManager.current(), position)) {
+                return false;
+            }
+            updateTopBarButtons(position);
             // Переключаем страницу с анимацией
             viewPager.setCurrentItem(position, true);
             return true;
@@ -231,28 +322,14 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageSelected(int position) {
                 super.onPageSelected(position);
-                int id;
-                switch (position) {
-                    case 0:
-                        id = R.id.nav_warehouse;
-                        btnShiftReport.setVisibility(View.GONE);
-                        btnHistory.setVisibility(View.VISIBLE);
-                        break;
-                    case 1:
-                        id = R.id.nav_orders;
-                        btnShiftReport.setVisibility(View.VISIBLE);
-                        btnHistory.setVisibility(View.GONE);
-                        break;
-                    case 2:
-                        id = R.id.nav_clients;
-                        btnShiftReport.setVisibility(View.GONE);
-                        btnHistory.setVisibility(View.VISIBLE);
-                        break;
-                    default:
-                        id = R.id.nav_warehouse;
+                if (AccessManager.isLoggedIn() && !AccessPolicy.isTabAllowed(AccessManager.current(), position)) {
+                    int fallback = AccessPolicy.firstAllowedTab(AccessManager.current());
+                    if (fallback >= 0) viewPager.setCurrentItem(fallback, false);
+                    return;
                 }
+                updateTopBarButtons(position);
                 // Обновляем выделение в BottomNavigation
-                bottomNavigation.setSelectedItemId(id);
+                bottomNavigation.setSelectedItemId(menuIdForPosition(position));
             }
         });
     }

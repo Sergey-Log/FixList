@@ -29,6 +29,8 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.fixlist.R;
+import com.fixlist.access.AccessManager;
+import com.fixlist.access.Permission;
 import com.fixlist.data.database.entity.CashOperation;
 import com.fixlist.data.database.entity.Client;
 import com.fixlist.data.database.entity.Employee;
@@ -85,6 +87,8 @@ public class OrdersFragment extends Fragment {
     private SearchView searchView;
 
     // Поля статистики
+    private View layoutStats;
+    private View dividerStatCash;
     private TextView statTotalOrders;
     private TextView statTotalAmount;
     private TextView statReady;
@@ -168,19 +172,45 @@ public class OrdersFragment extends Fragment {
         statReady = view.findViewById(R.id.stat_ready);
         statProfit = view.findViewById(R.id.stat_profit);
         statCash = view.findViewById(R.id.stat_cash);
-        View layoutStats = view.findViewById(R.id.layout_stats);
-        layoutStats.setOnClickListener(v -> showCashDialog());
+        dividerStatCash = view.findViewById(R.id.divider_stat_cash);
+        layoutStats = view.findViewById(R.id.layout_stats);
 
         setupRecyclerView();
         setupViewModel();
         setupFab();
         setupSearch();
         setupShiftReportButton(view);
+        applyPermissions();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        applyPermissions();
+    }
+
+    /** Применяет права текущего пользователя к кнопке создания заказа и блоку кассы. */
+    public void applyPermissions() {
+        if (fabAddOrder != null) {
+            fabAddOrder.setVisibility(AccessManager.can(Permission.ORDERS_CREATE) ? View.VISIBLE : View.GONE);
+        }
+        boolean canViewCash = AccessManager.can(Permission.CASH_VIEW);
+        if (statCash != null) statCash.setVisibility(canViewCash ? View.VISIBLE : View.GONE);
+        if (dividerStatCash != null) dividerStatCash.setVisibility(canViewCash ? View.VISIBLE : View.GONE);
+        if (layoutStats != null) {
+            if (canViewCash) {
+                layoutStats.setClickable(true);
+                layoutStats.setOnClickListener(v -> showCashDialog());
+            } else {
+                layoutStats.setOnClickListener(null);
+                layoutStats.setClickable(false);
+            }
+        }
     }
 
     public void generateShiftReport() {
-        if (!com.fixlist.utils.PremiumAccessGate.isPremiumAvailable(requireContext())) {
-            Toast.makeText(requireContext(), com.fixlist.utils.PremiumAccessGate.getUnavailableMessageRes(), Toast.LENGTH_SHORT).show();
+        if (!AccessManager.can(Permission.REPORTS)) {
+            Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
             return;
         }
         try {
@@ -198,8 +228,8 @@ public class OrdersFragment extends Fragment {
             return;
         }
         btnShiftReport.setOnClickListener(v -> {
-            if (!com.fixlist.utils.PremiumAccessGate.isPremiumAvailable(requireContext())) {
-                Toast.makeText(requireContext(), com.fixlist.utils.PremiumAccessGate.getUnavailableMessageRes(), Toast.LENGTH_SHORT).show();
+            if (!AccessManager.can(Permission.REPORTS)) {
+                Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
                 return;
             }
             try {
@@ -290,62 +320,66 @@ public class OrdersFragment extends Fragment {
             }
         }
 
-        // Раздел «Выплаты» строится асинхронно — нужны сотрудники из БД
+        // Раздел «Выплаты» строится асинхронно — нужны сотрудники из БД (только при наличии права PAYOUTS_VIEW)
+        final boolean canViewPayouts = AccessManager.can(Permission.PAYOUTS_VIEW);
         new Thread(() -> {
-            java.util.List<com.fixlist.data.database.entity.Employee> employees =
-                    com.fixlist.data.database.AppDatabase.getInstance(requireContext())
-                            .employeeDao().getAllSync();
-            java.util.Map<Integer, String> idToName = new java.util.HashMap<>();
-            for (com.fixlist.data.database.entity.Employee e : employees) {
-                idToName.put(e.getId(), e.getName());
-            }
-
-            android.content.SharedPreferences prefs = requireContext()
-                    .getSharedPreferences("fixlist_settings", android.content.Context.MODE_PRIVATE);
-            com.fixlist.utils.PayoutCalculator.RoleConfig ownerConfig = com.fixlist.ui.SettingsActivity.readRoleConfig(
-                    prefs, com.fixlist.ui.SettingsActivity.KEY_OWNER_PERCENT, 0,
-                    com.fixlist.ui.SettingsActivity.KEY_OWNER_FIXED_MODE,
-                    com.fixlist.ui.SettingsActivity.KEY_OWNER_FIXED_AMOUNT, 0);
-            com.fixlist.utils.PayoutCalculator.RoleConfig receiverConfig = com.fixlist.ui.SettingsActivity.readRoleConfig(
-                    prefs, com.fixlist.ui.SettingsActivity.KEY_RECEIVER_PERCENT, 0,
-                    com.fixlist.ui.SettingsActivity.KEY_RECEIVER_FIXED_MODE,
-                    com.fixlist.ui.SettingsActivity.KEY_RECEIVER_FIXED_AMOUNT, 0);
-            com.fixlist.utils.PayoutCalculator.RoleConfig executorConfig = com.fixlist.ui.SettingsActivity.readRoleConfig(
-                    prefs, com.fixlist.ui.SettingsActivity.KEY_EXECUTOR_PERCENT, 0,
-                    com.fixlist.ui.SettingsActivity.KEY_EXECUTOR_FIXED_MODE,
-                    com.fixlist.ui.SettingsActivity.KEY_EXECUTOR_FIXED_AMOUNT, 0);
-
-            com.fixlist.utils.PayoutCalculator calculator =
-                    new com.fixlist.utils.PayoutCalculator(ownerConfig, receiverConfig, executorConfig);
-            com.fixlist.utils.PayoutCalculator.Result result = calculator.calculate(filteredOrders);
-
             StringBuilder payoutSb = new StringBuilder();
-            payoutSb.append("\n").append(getString(R.string.shift_report_payouts_title)).append("\n");
-            if (result.employeeTotals.isEmpty()) {
-                payoutSb.append(getString(R.string.shift_report_no_payouts)).append("\n");
-            } else {
+            java.util.List<String> payoutLabels = new java.util.ArrayList<>();
+            java.util.List<Float> payoutValues = new java.util.ArrayList<>();
+
+            if (canViewPayouts) {
+                java.util.List<com.fixlist.data.database.entity.Employee> employees =
+                        com.fixlist.data.database.AppDatabase.getInstance(requireContext())
+                                .employeeDao().getAllSync();
+                java.util.Map<Integer, String> idToName = new java.util.HashMap<>();
+                for (com.fixlist.data.database.entity.Employee e : employees) {
+                    idToName.put(e.getId(), e.getName());
+                }
+
+                android.content.SharedPreferences prefs = requireContext()
+                        .getSharedPreferences("fixlist_settings", android.content.Context.MODE_PRIVATE);
+                com.fixlist.utils.PayoutCalculator.RoleConfig ownerConfig = com.fixlist.ui.SettingsActivity.readRoleConfig(
+                        prefs, com.fixlist.ui.SettingsActivity.KEY_OWNER_PERCENT, 0,
+                        com.fixlist.ui.SettingsActivity.KEY_OWNER_FIXED_MODE,
+                        com.fixlist.ui.SettingsActivity.KEY_OWNER_FIXED_AMOUNT, 0);
+                com.fixlist.utils.PayoutCalculator.RoleConfig receiverConfig = com.fixlist.ui.SettingsActivity.readRoleConfig(
+                        prefs, com.fixlist.ui.SettingsActivity.KEY_RECEIVER_PERCENT, 0,
+                        com.fixlist.ui.SettingsActivity.KEY_RECEIVER_FIXED_MODE,
+                        com.fixlist.ui.SettingsActivity.KEY_RECEIVER_FIXED_AMOUNT, 0);
+                com.fixlist.utils.PayoutCalculator.RoleConfig executorConfig = com.fixlist.ui.SettingsActivity.readRoleConfig(
+                        prefs, com.fixlist.ui.SettingsActivity.KEY_EXECUTOR_PERCENT, 0,
+                        com.fixlist.ui.SettingsActivity.KEY_EXECUTOR_FIXED_MODE,
+                        com.fixlist.ui.SettingsActivity.KEY_EXECUTOR_FIXED_AMOUNT, 0);
+
+                com.fixlist.utils.PayoutCalculator calculator =
+                        new com.fixlist.utils.PayoutCalculator(ownerConfig, receiverConfig, executorConfig);
+                com.fixlist.utils.PayoutCalculator.Result result = calculator.calculate(filteredOrders);
+
+                payoutSb.append("\n").append(getString(R.string.shift_report_payouts_title)).append("\n");
+                if (result.employeeTotals.isEmpty()) {
+                    payoutSb.append(getString(R.string.shift_report_no_payouts)).append("\n");
+                } else {
+                    for (java.util.Map.Entry<Integer, Double> entry : result.employeeTotals.entrySet()) {
+                        String name = idToName.get(entry.getKey());
+                        if (name == null) name = getString(R.string.employee_none);
+                        payoutSb.append("• ").append(name).append(": ")
+                                .append(String.format("%.0f ₽", entry.getValue())).append("\n");
+                    }
+                }
+                payoutSb.append(getString(R.string.shift_report_owner_share,
+                        String.format("%.0f ₽", result.ownerTotal))).append("\n");
+
+                // Пункт: данные для диаграммы «Выплаты по сотрудникам» (+ доля владельца).
                 for (java.util.Map.Entry<Integer, Double> entry : result.employeeTotals.entrySet()) {
                     String name = idToName.get(entry.getKey());
                     if (name == null) name = getString(R.string.employee_none);
-                    payoutSb.append("• ").append(name).append(": ")
-                            .append(String.format("%.0f ₽", entry.getValue())).append("\n");
+                    payoutLabels.add(name);
+                    payoutValues.add(entry.getValue().floatValue());
                 }
-            }
-            payoutSb.append(getString(R.string.shift_report_owner_share,
-                    String.format("%.0f ₽", result.ownerTotal))).append("\n");
-
-            // Пункт: данные для диаграммы «Выплаты по сотрудникам» (+ доля владельца).
-            java.util.List<String> payoutLabels = new java.util.ArrayList<>();
-            java.util.List<Float> payoutValues = new java.util.ArrayList<>();
-            for (java.util.Map.Entry<Integer, Double> entry : result.employeeTotals.entrySet()) {
-                String name = idToName.get(entry.getKey());
-                if (name == null) name = getString(R.string.employee_none);
-                payoutLabels.add(name);
-                payoutValues.add(entry.getValue().floatValue());
-            }
-            if (result.ownerTotal > 0) {
-                payoutLabels.add(getString(R.string.chart_owner_label));
-                payoutValues.add((float) result.ownerTotal);
+                if (result.ownerTotal > 0) {
+                    payoutLabels.add(getString(R.string.chart_owner_label));
+                    payoutValues.add((float) result.ownerTotal);
+                }
             }
 
             java.util.List<com.fixlist.data.database.entity.CashOperation> allCashOps =
@@ -482,10 +516,16 @@ public class OrdersFragment extends Fragment {
         chartStatus.setEmptyMessage(noDataMessage);
         chartStatus.setData(statusLabels, statusValues, statusColors);
 
+        View tvPayoutsTitle = view.findViewById(R.id.tv_chart_payouts_title);
         com.fixlist.ui.charts.BarChartView chartPayouts = view.findViewById(R.id.chart_payouts_by_employee);
-        chartPayouts.setTextColor(chartTextColor);
-        chartPayouts.setEmptyMessage(noDataMessage);
-        chartPayouts.setData(payoutLabels, payoutValues, orangeColor);
+        if (AccessManager.can(Permission.PAYOUTS_VIEW)) {
+            chartPayouts.setTextColor(chartTextColor);
+            chartPayouts.setEmptyMessage(noDataMessage);
+            chartPayouts.setData(payoutLabels, payoutValues, orangeColor);
+        } else {
+            tvPayoutsTitle.setVisibility(View.GONE);
+            chartPayouts.setVisibility(View.GONE);
+        }
 
         TextView tvReportText = view.findViewById(R.id.tv_shift_report_text);
         tvReportText.setText(report);
@@ -515,6 +555,10 @@ public class OrdersFragment extends Fragment {
     }
 
     private void showCashDialog() {
+        if (!AccessManager.can(Permission.CASH_VIEW)) {
+            Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
+            return;
+        }
         LiveData<List<CashOperation>> liveData = com.fixlist.data.database.AppDatabase
                 .getInstance(requireContext()).cashOperationDao().getAll();
         liveData.observe(getViewLifecycleOwner(), new Observer<List<CashOperation>>() {
@@ -581,6 +625,7 @@ public class OrdersFragment extends Fragment {
         empty.setVisibility(operations == null || operations.isEmpty() ? View.VISIBLE : View.GONE);
         root.addView(empty);
 
+        boolean canEditCash = AccessManager.can(Permission.CASH_EDIT);
         if (operations != null) {
             for (CashOperation op : operations) {
                 LinearLayout row = new LinearLayout(requireContext());
@@ -597,18 +642,20 @@ public class OrdersFragment extends Fragment {
                 opText.setLayoutParams(lp);
                 row.addView(opText);
 
-                android.widget.ImageView btnDelete = new android.widget.ImageView(requireContext());
-                btnDelete.setImageResource(android.R.drawable.ic_menu_delete);
-                btnDelete.setOnClickListener(v -> {
-                    // Удаляем сразу и из БД, и из открытого списка — без ожидания переоткрытия диалога.
-                    // Отменяем эффект операции: для изъятия прибавляем к балансу, для внесения — вычитаем.
-                    operationsList.removeView(row);
-                    balanceHolder[0] -= op.getSignedAmount();
-                    balanceView.setText(getString(R.string.cash_balance, balanceHolder[0]));
-                    empty.setVisibility(operationsList.getChildCount() == 0 ? View.VISIBLE : View.GONE);
-                    deleteCashOperation(op);
-                });
-                row.addView(btnDelete);
+                if (canEditCash) {
+                    android.widget.ImageView btnDelete = new android.widget.ImageView(requireContext());
+                    btnDelete.setImageResource(android.R.drawable.ic_menu_delete);
+                    btnDelete.setOnClickListener(v -> {
+                        // Удаляем сразу и из БД, и из открытого списка — без ожидания переоткрытия диалога.
+                        // Отменяем эффект операции: для изъятия прибавляем к балансу, для внесения — вычитаем.
+                        operationsList.removeView(row);
+                        balanceHolder[0] -= op.getSignedAmount();
+                        balanceView.setText(getString(R.string.cash_balance, balanceHolder[0]));
+                        empty.setVisibility(operationsList.getChildCount() == 0 ? View.VISIBLE : View.GONE);
+                        deleteCashOperation(op);
+                    });
+                    row.addView(btnDelete);
+                }
 
                 operationsList.addView(row);
             }
@@ -617,11 +664,13 @@ public class OrdersFragment extends Fragment {
         ScrollView scroll = new ScrollView(requireContext());
         scroll.addView(root);
 
-        AlertDialog dialog = new AlertDialog.Builder(requireContext())
+        AlertDialog.Builder cashBuilder = new AlertDialog.Builder(requireContext())
                 .setView(scroll)
-                .setPositiveButton(R.string.cash_add_operation, (d, which) -> showAddCashOperationDialog())
-                .setNeutralButton(R.string.cash_history, (d, which) -> showCashHistoryDialog())
-                .create();
+                .setNeutralButton(R.string.cash_history, (d, which) -> showCashHistoryDialog());
+        if (canEditCash) {
+            cashBuilder.setPositiveButton(R.string.cash_add_operation, (d, which) -> showAddCashOperationDialog());
+        }
+        AlertDialog dialog = cashBuilder.create();
         dialog.setCustomTitle(createDialogTitleWithClose(getString(R.string.cash_dialog_title), dialog));
         dialog.show();
     }
@@ -669,6 +718,10 @@ public class OrdersFragment extends Fragment {
     }
 
     private void showAddCashOperationDialog() {
+        if (!AccessManager.can(Permission.CASH_EDIT)) {
+            Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
+            return;
+        }
         LinearLayout form = new LinearLayout(requireContext());
         form.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
@@ -732,6 +785,10 @@ public class OrdersFragment extends Fragment {
     }
 
     private void deleteCashOperation(CashOperation op) {
+        if (!AccessManager.can(Permission.CASH_EDIT)) {
+            Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
+            return;
+        }
         new Thread(() -> com.fixlist.data.database.AppDatabase
                 .getInstance(requireContext()).cashOperationDao().delete(op)).start();
         com.fixlist.utils.HistoryLogger.logCashDeleted(requireContext(),
@@ -902,10 +959,18 @@ public class OrdersFragment extends Fragment {
     }
 
     private void showCreateOrderDialog() {
+        if (!AccessManager.can(Permission.ORDERS_CREATE)) {
+            Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
+            return;
+        }
         showOrderDialog(null, null);
     }
 
     private void showEditOrderDialog(Order order, List<OrderItem> orderItems) {
+        if (!AccessManager.can(Permission.ORDERS_EDIT)) {
+            Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
+            return;
+        }
         showOrderDialog(order, orderItems);
     }
 
@@ -1167,6 +1232,11 @@ public class OrdersFragment extends Fragment {
     }
 
     private void showOrderDialog(@Nullable Order originalOrder, @Nullable List<OrderItem> orderItems) {
+        Permission needed = (originalOrder != null) ? Permission.ORDERS_EDIT : Permission.ORDERS_CREATE;
+        if (!AccessManager.can(needed)) {
+            Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
+            return;
+        }
         // Работаем с независимой копией, чтобы не мутировать объект,
         // на который ссылается адаптер списка (иначе DiffUtil не увидит изменений)
         final Order order = (originalOrder != null) ? new Order(originalOrder) : null;
@@ -1333,9 +1403,9 @@ public class OrdersFragment extends Fragment {
             }
         });
 
-        // Пункт 8: кнопка ручной корректировки начислений — доступна только при редактировании,
-        // когда уже понятны сотрудники и прибыль по заказу.
-        if (isEdit) {
+        // Пункт 8: кнопка ручной корректировки начислений — доступна только при редактировании
+        // и при наличии права просмотра выплат (PAYOUTS_VIEW).
+        if (isEdit && AccessManager.can(Permission.PAYOUTS_VIEW)) {
             btnPayrollOverride.setVisibility(View.VISIBLE);
             btnPayrollOverride.setOnClickListener(v ->
                     showPayrollOverrideDialog(order, selectedParts, employeesHolder[0]));
@@ -1468,6 +1538,10 @@ public class OrdersFragment extends Fragment {
      * (авторасчёт) и позволяет ввести свою сумму. Пустое поле = авторасчёт.
      */
     private void showPayrollOverrideDialog(Order order, List<OrderItem> selectedParts, List<Employee> employees) {
+        if (!AccessManager.can(Permission.PAYOUTS_VIEW)) {
+            Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
+            return;
+        }
         Integer receivedById = order.getReceivedByEmployeeId();
         Integer completedById = order.getCompletedByEmployeeId();
 
@@ -1943,13 +2017,15 @@ public class OrdersFragment extends Fragment {
 
         View dialogView = buildOrderDetailsView(order, header.toString(), order.getClientPhone(), body.toString());
 
-        AlertDialog detailsDialog = new AlertDialog.Builder(requireContext())
+        AlertDialog.Builder detailsBuilder = new AlertDialog.Builder(requireContext())
                 .setTitle(getString(R.string.order_detail_title))
                 .setView(dialogView)
-                .setPositiveButton(R.string.action_cancel, (d, which) -> d.dismiss())
-                .setNeutralButton(R.string.order_action_edit, (d, which) -> showEditOrderDialog(order, items))
-                .setNegativeButton(R.string.action_delete, (d, which) -> showDeleteConfirmDialog(order))
-                .create();
+                .setPositiveButton(R.string.action_cancel, (d, which) -> d.dismiss());
+        if (AccessManager.can(Permission.ORDERS_EDIT)) {
+            detailsBuilder.setNeutralButton(R.string.order_action_edit, (d, which) -> showEditOrderDialog(order, items));
+            detailsBuilder.setNegativeButton(R.string.action_delete, (d, which) -> showDeleteConfirmDialog(order));
+        }
+        AlertDialog detailsDialog = detailsBuilder.create();
         // Пункт 3: скруглённые края + тонкая оранжевая обводка для окна деталей заказа
         detailsDialog.show();
         if (detailsDialog.getWindow() != null) {
@@ -2013,24 +2089,28 @@ public class OrdersFragment extends Fragment {
         root.addView(phoneRow);
 
         // Пункт 3 (правка): чекбокс «Оповещён» — сразу под номером телефона,
-        // доступен прямо в окне деталей заказа без захода в режим редактирования.
+        // доступен прямо в окне деталей заказа без захода в режим редактирования (при праве ORDERS_EDIT).
+        final boolean canEditOrder = AccessManager.can(Permission.ORDERS_EDIT);
         android.widget.CheckBox checkboxNotifiedDetail = new android.widget.CheckBox(requireContext());
         checkboxNotifiedDetail.setText(R.string.order_notified_checkbox);
         checkboxNotifiedDetail.setChecked(order.isNotified());
+        checkboxNotifiedDetail.setEnabled(canEditOrder);
         LinearLayout.LayoutParams notifiedParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         notifiedParams.bottomMargin = pad / 2;
         checkboxNotifiedDetail.setLayoutParams(notifiedParams);
-        checkboxNotifiedDetail.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (isChecked == order.isNotified()) return;
-            order.setNotified(isChecked);
-            viewModel.updateOrder(order, () -> {}, () -> {
-                // Откатываем чекбокс, если сохранить не удалось
-                order.setNotified(!isChecked);
-                checkboxNotifiedDetail.setChecked(!isChecked);
-                Toast.makeText(requireContext(), R.string.order_save_error, Toast.LENGTH_SHORT).show();
+        if (canEditOrder) {
+            checkboxNotifiedDetail.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (isChecked == order.isNotified()) return;
+                order.setNotified(isChecked);
+                viewModel.updateOrder(order, () -> {}, () -> {
+                    // Откатываем чекбокс, если сохранить не удалось
+                    order.setNotified(!isChecked);
+                    checkboxNotifiedDetail.setChecked(!isChecked);
+                    Toast.makeText(requireContext(), R.string.order_save_error, Toast.LENGTH_SHORT).show();
+                });
             });
-        });
+        }
         root.addView(checkboxNotifiedDetail);
 
         // Фото заказа — единая полоска миниатюр (без "главного" фото, которое раньше
@@ -2077,8 +2157,8 @@ public class OrdersFragment extends Fragment {
                 smsIntent.putExtra("sms_body", smsText);
                 try {
                     startActivity(smsIntent);
-                    // Пункт 7: статус «Оповещён» ставится автоматически при нажатии «Оповестить»
-                    if (!order.isNotified()) {
+                    // Пункт 7: статус «Оповещён» ставится автоматически при нажатии «Оповестить» (если есть право правки)
+                    if (canEditOrder && !order.isNotified()) {
                         order.setNotified(true);
                         checkboxNotifiedDetail.setChecked(true);
                         viewModel.updateOrder(order, () -> {}, () -> {});
@@ -2096,6 +2176,10 @@ public class OrdersFragment extends Fragment {
     }
 
     private void showDeleteConfirmDialog(Order order) {
+        if (!AccessManager.can(Permission.ORDERS_EDIT)) {
+            Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
+            return;
+        }
         new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.dialog_confirm_delete_order)
                 .setMessage(getString(R.string.order_delete_confirm_message, order.getId()))
@@ -2119,6 +2203,10 @@ public class OrdersFragment extends Fragment {
     }
 
     private void showChangeStatusDialog(Order order) {
+        if (!AccessManager.can(Permission.ORDERS_EDIT)) {
+            Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
+            return;
+        }
         new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.order_status_label)
                 .setSingleChoiceItems(R.array.order_status_labels, order.getStatus(), (dialog, which) -> {
