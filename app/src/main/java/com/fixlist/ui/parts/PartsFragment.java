@@ -404,7 +404,7 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
                     line = getString(R.string.history_action_deleted, log.getDescription());
                     break;
             }
-            sb.append(line).append("\n").append(df.format(log.getTimestamp())).append("\n\n");
+            sb.append(line).append("\n").append(df.format(log.getTimestamp())).append(com.fixlist.access.HistoryAuthor.suffix(log)).append("\n\n");
         }
         return sb.toString().trim();
     }

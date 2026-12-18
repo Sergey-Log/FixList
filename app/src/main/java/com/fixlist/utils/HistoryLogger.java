@@ -2,6 +2,8 @@ package com.fixlist.utils;
 
 import android.content.Context;
 
+import com.fixlist.access.AccessManager;
+import com.fixlist.access.AccessUser;
 import com.fixlist.data.database.AppDatabase;
 import com.fixlist.data.database.entity.HistoryLog;
 
@@ -20,8 +22,12 @@ public class HistoryLogger {
 
     private static void log(Context ctx, String category, String action, String description) {
         Context appCtx = ctx.getApplicationContext();
+        // Автор определяется в момент действия, а не в фоновом потоке: к тому времени пользователь мог смениться.
+        final AccessUser author = AccessManager.current();
         EXEC.execute(() -> {
             HistoryLog entry = new HistoryLog(category, action, description);
+            entry.setAuthorId(author.id);
+            entry.setAuthorName(author.name);
             AppDatabase.getInstance(appCtx).historyLogDao().insert(entry);
         });
     }

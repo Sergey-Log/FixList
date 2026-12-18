@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,6 +26,8 @@ public final class BusinessProfile {
 
     public final String presetKey;
     private final List<FieldDef> fields = new ArrayList<>();
+    /** Свои названия (см. {@link Terms}): ключ, {русское, английское}. Пусто = стандартные тексты приложения. */
+    private final Map<String, String[]> terms = new LinkedHashMap<>();
 
     BusinessProfile(String presetKey, List<FieldDef> fields) {
         this.presetKey = presetKey;
@@ -33,7 +36,40 @@ public final class BusinessProfile {
     }
 
     public static BusinessProfile defaultFor(String presetKey) {
-        return BusinessPresets.createDefault(presetKey);
+        BusinessProfile profile = BusinessPresets.createDefault(presetKey);
+        for (Map.Entry<String, String[]> e : Terms.presetDefaults(profile.presetKey).entrySet()) {
+            profile.setTerm(e.getKey(), e.getValue()[0], e.getValue()[1]);
+        }
+        return profile;
+    }
+
+    // ------------------------------------------------------------------ названия
+
+    /**
+     * Своё название на нужном языке; если на этом языке пусто, берётся название на другом языке.
+     * Пустая строка означает, что своего названия нет и нужен стандартный текст приложения.
+     */
+    public String getTerm(String key, String lang) {
+        String[] t = terms.get(key);
+        if (t == null) return "";
+        String own = "en".equals(lang) ? t[1] : t[0];
+        String other = "en".equals(lang) ? t[0] : t[1];
+        return !own.isEmpty() ? own : other;
+    }
+
+    /** Сохранённые названия на обоих языках: {русское, английское}; пустые строки, если не задано. */
+    public String[] getTermRaw(String key) {
+        String[] t = terms.get(key);
+        return t != null ? new String[] { t[0], t[1] } : new String[] { "", "" };
+    }
+
+    /** Задаёт название. Если оба языка пусты, название сбрасывается. Неизвестный ключ игнорируется. */
+    public void setTerm(String key, String ru, String en) {
+        if (!Terms.isValidKey(key)) return;
+        String r = ru != null ? ru.trim() : "";
+        String e = en != null ? en.trim() : "";
+        if (r.isEmpty() && e.isEmpty()) terms.remove(key);
+        else terms.put(key, new String[] { r, e });
     }
 
     /** Все поля в порядке показа. Список только для чтения, сами поля можно менять. */
@@ -93,6 +129,26 @@ public final class BusinessProfile {
         for (int i = 0; i < ordered.size(); i++) ordered.get(i).order = i;
     }
 
+    /** Сдвигает поле на одну позицию выше. У первого поля ничего не меняется. */
+    public void moveUp(String key) {
+        int i = indexOf(key);
+        if (i > 0) moveField(key, i - 1);
+    }
+
+    /** Сдвигает поле на одну позицию ниже. У последнего поля ничего не меняется. */
+    public void moveDown(String key) {
+        int i = indexOf(key);
+        if (i >= 0 && i < fields.size() - 1) moveField(key, i + 1);
+    }
+
+    private int indexOf(String key) {
+        List<FieldDef> ordered = orderedFields();
+        for (int i = 0; i < ordered.size(); i++) {
+            if (ordered.get(i).key.equals(key)) return i;
+        }
+        return -1;
+    }
+
     /** Приводит порядок к 0..n-1 без пропусков и повторов, сохраняя относительный порядок. */
     private void renumber() {
         List<FieldDef> ordered = new ArrayList<>(orderedFields());
@@ -102,7 +158,9 @@ public final class BusinessProfile {
     public BusinessProfile copy() {
         List<FieldDef> copies = new ArrayList<>();
         for (FieldDef f : orderedFields()) copies.add(f.copy());
-        return new BusinessProfile(presetKey, copies);
+        BusinessProfile copy = new BusinessProfile(presetKey, copies);
+        for (Map.Entry<String, String[]> e : terms.entrySet()) copy.setTerm(e.getKey(), e.getValue()[0], e.getValue()[1]);
+        return copy;
     }
 
     // ------------------------------------------------------------------ JSON
@@ -140,6 +198,14 @@ public final class BusinessProfile {
                 arr.put(o);
             }
             root.put("fields", arr);
+            JSONObject termsJson = new JSONObject();
+            for (Map.Entry<String, String[]> e : terms.entrySet()) {
+                JSONObject t = new JSONObject();
+                t.put("ru", e.getValue()[0]);
+                t.put("en", e.getValue()[1]);
+                termsJson.put(e.getKey(), t);
+            }
+            root.put("terms", termsJson);
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -198,7 +264,21 @@ public final class BusinessProfile {
                     result.add(f);
                 }
             }
-            return new BusinessProfile(preset, result);
+            BusinessProfile profile = new BusinessProfile(preset, result);
+            // Профиль, сохранённый до появления названий (нет ключа terms), получает названия пресета.
+            // Если ключ есть, берётся ровно то, что сохранено, даже пустой набор.
+            JSONObject termsJson = root.optJSONObject("terms");
+            if (termsJson == null) {
+                for (Map.Entry<String, String[]> e : Terms.presetDefaults(preset).entrySet()) {
+                    profile.setTerm(e.getKey(), e.getValue()[0], e.getValue()[1]);
+                }
+            } else {
+                for (String key : Terms.keys()) {
+                    JSONObject t = termsJson.optJSONObject(key);
+                    if (t != null) profile.setTerm(key, cleanLabel(t.optString("ru", "")), cleanLabel(t.optString("en", "")));
+                }
+            }
+            return profile;
         } catch (Exception e) {
             return defaultFor(preset);
         }

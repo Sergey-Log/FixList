@@ -1,40 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:padding="20dp">
 
-    <!-- Устройство (те же ID что в текущем dialog_create_order.xml) -->
     <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/layout_term_ru"
         style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="8dp"
-        android:hint="@string/order_device">
+        android:hint="@string/profile_label_ru">
+
         <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/edit_text_device"
+            android:id="@+id/edit_term_ru"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:importantForAutofill="no"
-            android:inputType="text|textNoSuggestions"
+            android:inputType="text|textCapSentences"
             android:maxLines="1" />
     </com.google.android.material.textfield.TextInputLayout>
 
-    <!-- Проблема (те же ID что в текущем dialog_create_order.xml) -->
     <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/layout_term_en"
         style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp">
+        android:hint="@string/profile_label_en">
+
         <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/edit_text_problem"
+            android:id="@+id/edit_term_en"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="top|start"
-            android:hint="@string/order_problem"
             android:importantForAutofill="no"
-            android:inputType="textMultiLine|textCapSentences"
-            android:minLines="3" />
+            android:inputType="text|textCapSentences"
+            android:maxLines="1" />
     </com.google.android.material.textfield.TextInputLayout>
-
 </LinearLayout>

@@ -118,10 +118,7 @@ public class OnboardingActivity extends AppCompatActivity {
         if (radioBusinessGroup == null) return;
         int checked = radioBusinessGroup.getCheckedRadioButtonId();
         String key = "mobile_repair";
-        if      (checked == R.id.biz_auto)     key = "auto_service";
-        else if (checked == R.id.biz_laundry)  key = "laundry";
-        else if (checked == R.id.biz_electric) key = "electrical";
-        else if (checked == R.id.biz_plumbing) key = "plumbing";
+        if (checked == R.id.biz_auto) key = "auto_service";
         getSharedPreferences(PREFS, MODE_PRIVATE)
                 .edit().putString(KEY_BUSINESS, key).apply();
     }
@@ -192,11 +189,8 @@ public class OnboardingActivity extends AppCompatActivity {
     private void restoreBusinessRadio(String key) {
         if (radioBusinessGroup == null) return;
         switch (key) {
-            case "auto_service": radioBusinessGroup.check(R.id.biz_auto);     break;
-            case "laundry":      radioBusinessGroup.check(R.id.biz_laundry);  break;
-            case "electrical":   radioBusinessGroup.check(R.id.biz_electric); break;
-            case "plumbing":     radioBusinessGroup.check(R.id.biz_plumbing); break;
-            default:             radioBusinessGroup.check(R.id.biz_mobile);   break;
+            case "auto_service": radioBusinessGroup.check(R.id.biz_auto);   break;
+            default:             radioBusinessGroup.check(R.id.biz_mobile); break;
         }
     }
 

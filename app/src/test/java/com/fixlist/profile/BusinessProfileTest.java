@@ -41,6 +41,97 @@ public class BusinessProfileTest {
         assertEquals("Model:", p.find("model").legacyKeyEn);
     }
 
+    // ---------------------------------------------------- названия
+
+    @Test
+    public void repairHasNoOwnTermsAndAutoHasPresetOnes() {
+        assertEquals("", BusinessProfile.defaultFor("mobile_repair").getTerm("orders", "ru"));
+        BusinessProfile auto = BusinessProfile.defaultFor("auto_service");
+        assertEquals("Заказ-наряды", auto.getTerm("orders", "ru"));
+        assertEquals("Work orders", auto.getTerm("orders", "en"));
+        assertEquals("Приёмщик", auto.getTerm("received_by", "ru"));
+        assertEquals("", auto.getTerm("clients", "ru"));
+    }
+
+    @Test
+    public void termFallsBackToOtherLanguageAndClearsWhenBothEmpty() {
+        BusinessProfile p = BusinessProfile.defaultFor("mobile_repair");
+        p.setTerm("clients", "Владельцы", "");
+        assertEquals("Владельцы", p.getTerm("clients", "ru"));
+        assertEquals("Владельцы", p.getTerm("clients", "en"));
+        p.setTerm("clients", "  ", null);
+        assertEquals("", p.getTerm("clients", "ru"));
+    }
+
+    @Test
+    public void unknownTermKeyIsIgnored() {
+        BusinessProfile p = BusinessProfile.defaultFor("mobile_repair");
+        p.setTerm("price", "Цена", "Price");
+        assertEquals("", p.getTerm("price", "ru"));
+    }
+
+    @Test
+    public void termsSurviveJsonRoundTrip() {
+        BusinessProfile p = BusinessProfile.defaultFor("mobile_repair");
+        p.setTerm("orders", "Заявки", "Requests");
+        p.setTerm("completed_by", "Мастер", "");
+        BusinessProfile back = BusinessProfile.fromJson(p.toJson().toString(), "mobile_repair");
+        assertEquals("Заявки", back.getTerm("orders", "ru"));
+        assertEquals("Requests", back.getTerm("orders", "en"));
+        assertEquals("Мастер", back.getTerm("completed_by", "en"));
+        assertEquals("", back.getTerm("clients", "ru"));
+    }
+
+    @Test
+    public void profileSavedBeforeTermsExistedGetsPresetTerms() {
+        String old = "{\"schema\":1,\"preset\":\"auto_service\",\"fields\":[]}";
+        assertEquals("Заказ-наряды", BusinessProfile.fromJson(old, "auto_service").getTerm("orders", "ru"));
+        assertEquals("", BusinessProfile.fromJson(old, "mobile_repair").getTerm("orders", "ru"));
+    }
+
+    @Test
+    public void explicitlyEmptyTermsOverridePresetTerms() {
+        BusinessProfile auto = BusinessProfile.defaultFor("auto_service");
+        auto.setTerm("orders", "", "");
+        auto.setTerm("received_by", "", "");
+        auto.setTerm("completed_by", "", "");
+        BusinessProfile back = BusinessProfile.fromJson(auto.toJson().toString(), "auto_service");
+        assertEquals("", back.getTerm("orders", "ru"));
+    }
+
+    @Test
+    public void termCopyIsIndependent() {
+        BusinessProfile p = BusinessProfile.defaultFor("mobile_repair");
+        p.setTerm("orders", "Заявки", "");
+        BusinessProfile c = p.copy();
+        c.setTerm("orders", "Другое", "");
+        assertEquals("Заявки", p.getTerm("orders", "ru"));
+        assertEquals("Другое", c.getTerm("orders", "ru"));
+    }
+
+    @Test
+    public void rawTermReturnsBothLanguages() {
+        BusinessProfile p = BusinessProfile.defaultFor("mobile_repair");
+        p.setTerm("clients", "Клиенты", "Customers");
+        assertEquals(Arrays.asList("Клиенты", "Customers"), Arrays.asList(p.getTermRaw("clients")));
+        assertEquals(Arrays.asList("", ""), Arrays.asList(p.getTermRaw("orders")));
+    }
+
+    @Test
+    public void mileageIsANumberField() {
+        assertEquals(FieldType.NUMBER, BusinessProfile.defaultFor("auto_service").find("mileage").type);
+    }
+
+    @Test
+    public void requiredMarkIsStrippedFromLabels() {
+        assertEquals("Устройство", FieldDef.stripRequiredMark("Устройство *"));
+        assertEquals("Device", FieldDef.stripRequiredMark("Device*"));
+        assertEquals("Устройство", FieldDef.stripRequiredMark("Устройство  *  "));
+        assertEquals("Описание проблемы", FieldDef.stripRequiredMark("Описание проблемы"));
+        assertEquals("A * B", FieldDef.stripRequiredMark("A * B"));
+        assertEquals("", FieldDef.stripRequiredMark(null));
+    }
+
     @Test
     public void unknownPresetGivesRepair() {
         assertEquals("mobile_repair", BusinessProfile.defaultFor("laundry").presetKey);
@@ -171,6 +262,19 @@ public class BusinessProfileTest {
         for (int i = 0; i < p.orderedFields().size(); i++) {
             assertEquals(i, p.orderedFields().get(i).order);
         }
+    }
+
+    @Test
+    public void moveUpAndDownShiftByOnePosition() {
+        BusinessProfile p = BusinessProfile.defaultFor("auto_service");
+        p.moveDown("model");
+        assertEquals(Arrays.asList("vin", "model", "plate", "mileage", "work_type"), keys(p));
+        p.moveUp("plate");
+        assertEquals(Arrays.asList("vin", "plate", "model", "mileage", "work_type"), keys(p));
+        p.moveUp("vin");   // первое поле остаётся на месте
+        p.moveDown("work_type");   // последнее поле остаётся на месте
+        p.moveUp("нет такого");
+        assertEquals(Arrays.asList("vin", "plate", "model", "mileage", "work_type"), keys(p));
     }
 
     @Test

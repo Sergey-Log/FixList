@@ -61,9 +61,9 @@ public class SettingsActivity extends AppCompatActivity {
     private MaterialButton btnChangePassword;
 
     private String[] businessLabels;
-    // ✅ ИСПРАВЛЕНО: убраны electrical/plumbing, добавлено tailoring
+    // Типы бизнеса (пресеты). Порядок совпадает с массивом business_type_labels в strings.xml.
     private final String[] businessKeys = {
-            "mobile_repair", "auto_service", "laundry", "tailoring"
+            "mobile_repair", "auto_service"
     };
     private String[] themeLabels;
     private final String[] languageLabels = { "Русский", "English" };
@@ -1088,6 +1088,12 @@ public class SettingsActivity extends AppCompatActivity {
      * смены языка, без пересоздания Activity) подписки накапливались бы на каждую
      * смену языка, и колбэк начал бы срабатывать по несколько раз подряд.
      */
+    /** Подпись на карточке «PIN владельца»: задан или нет. */
+    private void updateOwnerPinStatus() {
+        TextView status = findViewById(R.id.text_owner_pin_status);
+        if (status != null) status.setText(com.fixlist.ui.access.AccessUi.ownerPinStatus(this));
+    }
+
     private LiveData<List<Employee>> employeesLiveData;
     private LiveData<List<com.fixlist.data.database.entity.OrderTemplate>> orderTemplatesLiveData;
 
@@ -1105,6 +1111,15 @@ public class SettingsActivity extends AppCompatActivity {
         // добавления, пока не перезайдёшь в Настройки.
         View btnOrderTemplates = findViewById(R.id.btn_order_templates);
         btnOrderTemplates.setOnClickListener(v -> showOrderTemplatesDialog());
+
+        // PIN владельца: вход при запуске и смена пользователя
+        findViewById(R.id.btn_owner_pin).setOnClickListener(v ->
+                com.fixlist.ui.access.AccessUi.showOwnerPinSettings(this, this::updateOwnerPinStatus));
+        updateOwnerPinStatus();
+
+        // Редактор полей карточки заказа (скрыть, переименовать, добавить свои поля)
+        findViewById(R.id.btn_profile_editor).setOnClickListener(v ->
+                startActivity(new android.content.Intent(this, com.fixlist.ui.settings.ProfileEditorActivity.class)));
         if (orderTemplatesLiveData == null) {
             orderTemplatesLiveData = AppDatabase.getInstance(this).orderTemplateDao().getAll();
             orderTemplatesLiveData.observe(this, this::updateOrderTemplatesStatusLabel);
@@ -1170,6 +1185,8 @@ public class SettingsActivity extends AppCompatActivity {
         empty.setVisibility(employees == null || employees.isEmpty() ? View.VISIBLE : View.GONE);
         root.addView(empty);
 
+        final AlertDialog[] dialogHolder = new AlertDialog[1];
+
         if (employees != null) {
             for (Employee employee : employees) {
                 LinearLayout row = new LinearLayout(this);
@@ -1188,13 +1205,27 @@ public class SettingsActivity extends AppCompatActivity {
                 nameColumn.addView(nameView);
 
                 TextView roleView = new TextView(this);
-                roleView.setText(employee.isManager()
+                String roleText = getString(employee.isManager()
                         ? R.string.employees_role_manager : R.string.employees_role_employee);
+                if (employee.isAppAccess()) roleText += " · " + getString(R.string.employees_access_badge);
+                roleView.setText(roleText);
                 roleView.setTextSize(12);
                 roleView.setTextColor(androidx.core.content.ContextCompat.getColor(this, android.R.color.darker_gray));
                 nameColumn.addView(roleView);
 
                 row.addView(nameColumn);
+
+                // Доступ в приложение, права и PIN сотрудника (только у владельца)
+                TextView btnAccess = new TextView(this);
+                btnAccess.setText(R.string.employee_access_button);
+                btnAccess.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.orange));
+                btnAccess.setPadding(pad / 2, pad / 2, pad / 2, pad / 2);
+                btnAccess.setOnClickListener(v -> com.fixlist.ui.access.EmployeeAccessDialog.show(
+                        this, employee.getId(), () -> {
+                            if (dialogHolder[0] != null) dialogHolder[0].dismiss();
+                            showEmployeesDialog();   // список открывается заново, чтобы обновить пометки доступа
+                        }));
+                row.addView(btnAccess);
 
                 android.widget.ImageView btnDelete = new android.widget.ImageView(this);
                 btnDelete.setImageResource(android.R.drawable.ic_menu_delete);
@@ -1219,6 +1250,7 @@ public class SettingsActivity extends AppCompatActivity {
                 .setView(scroll)
                 .setPositiveButton(R.string.employees_add, (d, which) -> showAddEmployeeDialog())
                 .create();
+        dialogHolder[0] = dialog;
         dialog.setCustomTitle(createDialogTitleWithClose(getString(R.string.settings_employees), dialog));
         dialog.show();
     }

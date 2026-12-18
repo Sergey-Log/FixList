@@ -86,6 +86,15 @@ public final class FieldDef {
         return f;
     }
 
+    /**
+     * Убирает завершающую звёздочку обязательности вместе с пробелами. В некоторых строковых
+     * ресурсах («Устройство *») она зашита в текст, а в форме её нужно ставить по флагу required.
+     */
+    public static String stripRequiredMark(String label) {
+        if (label == null) return "";
+        return label.replaceAll("\\s*\\*\\s*$", "");
+    }
+
     public static boolean isValidCustomKey(String key) {
         return key != null && CUSTOM_KEY.matcher(key).matches();
     }

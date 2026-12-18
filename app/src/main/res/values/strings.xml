@@ -207,7 +207,119 @@
     <string name="order_client_name">Имя клиента</string>
     <string name="order_client_phone">Телефон</string>
     <string name="order_device">Устройство *</string>
-    <string name="order_device_required">Укажите устройство</string>
+    <string name="field_required">Обязательное поле</string>
+    <string name="field_choice_none">Не выбрано</string>
+
+    <!-- Редактор полей карточки заказа -->
+    <string name="settings_profile_editor">Поля карточки заказа</string>
+    <string name="settings_profile_editor_hint">Скрыть, переименовать, добавить свои поля</string>
+    <string name="profile_editor_title">Поля карточки заказа</string>
+    <string name="profile_editor_preset">Тип бизнеса: %1$s</string>
+    <string name="profile_editor_hint">Изменения относятся к выбранному типу бизнеса и применяются к новым и редактируемым заказам. Значения в уже созданных заказах не теряются.</string>
+    <string name="profile_field_visible">Показывать</string>
+    <string name="profile_field_required">Обязательное</string>
+    <string name="profile_field_source_builtin">Из набора</string>
+    <string name="profile_field_source_custom">Своё поле</string>
+    <string name="profile_type_text">Текст</string>
+    <string name="profile_type_number">Число</string>
+    <string name="profile_type_date">Дата</string>
+    <string name="profile_type_choice">Выбор из списка</string>
+    <string name="profile_add_field">Добавить поле</string>
+    <string name="profile_reset">Сбросить к исходным настройкам</string>
+    <string name="profile_reset_title">Сбросить поля?</string>
+    <string name="profile_reset_message">Будут восстановлены поля, их порядок и названия по умолчанию. Добавленные вами поля исчезнут из формы, но значения в созданных заказах сохранятся.</string>
+    <string name="profile_reset_done">Поля сброшены</string>
+    <string name="profile_new_field_title">Новое поле</string>
+    <string name="profile_edit_field_title">Изменить поле</string>
+    <string name="profile_label_ru">Название (рус.)</string>
+    <string name="profile_label_en">Название (англ.)</string>
+    <string name="profile_label_default_hint">По умолчанию: %1$s</string>
+    <string name="profile_field_type">Тип поля</string>
+    <string name="profile_type_locked">Тип поля нельзя изменить после создания</string>
+    <string name="profile_multiline">Многострочное поле</string>
+    <string name="profile_options">Варианты списка</string>
+    <string name="profile_option_ru">Вариант (рус.)</string>
+    <string name="profile_option_en">Вариант (англ.)</string>
+    <string name="profile_add_option">Добавить вариант</string>
+    <string name="profile_error_label_empty">Укажите название хотя бы на одном языке</string>
+    <string name="profile_error_no_options">Добавьте хотя бы один вариант</string>
+    <string name="profile_delete_field_title">Удалить поле?</string>
+    <string name="profile_delete_field_message">Поле «%1$s» исчезнет из формы. Значения в уже созданных заказах сохранятся, но показываться не будут.</string>
+    <string name="profile_move_up">Переместить выше</string>
+    <string name="profile_move_down">Переместить ниже</string>
+
+    <!-- Названия вкладок и подписей -->
+    <string name="profile_terms_title">Названия</string>
+    <string name="profile_terms_hint">Эти названия подставляются во вкладки и подписи. Остальные тексты приложения не меняются.</string>
+    <string name="profile_term_orders">Вкладка заказов</string>
+    <string name="profile_term_clients">Вкладка клиентов</string>
+    <string name="profile_term_received_by">Подпись «кто принял»</string>
+    <string name="profile_term_completed_by">Подпись «кто выполнил»</string>
+    <string name="profile_term_edit_title">Изменить название</string>
+    <string name="profile_term_default_hint">Если пусто: %1$s</string>
+
+    <!-- Вход, PIN и права -->
+    <string name="access_owner">Владелец</string>
+    <string name="access_login_title">Вход</string>
+    <string name="access_login_user">Пользователь</string>
+    <string name="access_login_pin">PIN</string>
+    <string name="access_login_button">Войти</string>
+    <string name="access_login_wrong_pin">Неверный PIN</string>
+    <string name="access_login_no_pin_employee">Для этого пользователя PIN не задан. Попросите владельца задать его.</string>
+    <string name="access_login_forgot">Забыли PIN?</string>
+    <string name="access_switch_user">Сменить пользователя</string>
+    <string name="access_forgot_title">Забыли PIN?</string>
+    <string name="access_forgot_employee_hint">PIN сотрудника сбрасывает владелец: войдите как владелец и откройте Настройки → Сотрудники → Доступ.</string>
+    <string name="access_forgot_owner_account">Введите пароль аккаунта %1$s, чтобы задать новый PIN владельца.</string>
+    <string name="access_forgot_owner_noaccount">Вход в облачный аккаунт не выполнен, поэтому восстановить PIN владельца нельзя. Остаётся только очистка данных приложения (настройки Android → Приложения → FixList → Хранилище → Очистить данные). Все данные на этом устройстве при этом будут удалены.</string>
+    <string name="access_forgot_password_hint">Пароль аккаунта</string>
+    <string name="access_forgot_continue">Продолжить</string>
+    <string name="access_set_pin_title">PIN владельца</string>
+    <string name="access_set_pin_current">Текущий PIN</string>
+    <string name="access_set_pin_new">Новый PIN (4–6 цифр)</string>
+    <string name="access_set_pin_confirm">Повторите PIN</string>
+    <string name="access_set_pin_required">У сотрудников включён доступ в приложение, поэтому нужен PIN владельца. Задайте его, чтобы продолжить.</string>
+    <string name="access_pin_invalid">PIN: от 4 до 6 цифр</string>
+    <string name="access_pin_mismatch">PIN не совпадают</string>
+    <string name="access_pin_saved">PIN сохранён</string>
+    <string name="access_pin_removed">PIN удалён</string>
+    <string name="access_pin_remove">Убрать PIN</string>
+    <string name="access_pin_remove_blocked">PIN нельзя убрать, пока у сотрудников есть доступ в приложение</string>
+    <string name="access_pin_disclaimer">PIN защищает от случайного доступа к интерфейсу, а не от злоумышленника: данные на устройстве он не шифрует.</string>
+    <string name="access_pin_forgot_note">Если забудете PIN владельца: при входе в облачный аккаунт его можно задать заново по паролю аккаунта. Без аккаунта поможет только очистка данных приложения (все данные будут удалены), поэтому заранее сделайте JSON-экспорт.</string>
+    <string name="access_owner_only">Это доступно только владельцу</string>
+    <string name="settings_access_pin">PIN владельца</string>
+    <string name="settings_access_pin_hint">Вход при запуске и смена пользователя</string>
+    <string name="settings_access_pin_set">Задан</string>
+    <string name="settings_access_pin_unset">Не задан</string>
+    <string name="employee_access_button">Доступ</string>
+    <string name="employees_access_badge">есть доступ</string>
+    <string name="employee_access_title">Доступ: %1$s</string>
+    <string name="employee_access_allow">Может входить в приложение</string>
+    <string name="employee_access_templates">Быстрые наборы</string>
+    <string name="employee_access_permissions">Права</string>
+    <string name="employee_access_pin_set">PIN сотрудника задан</string>
+    <string name="employee_access_pin_unset">PIN сотрудника не задан</string>
+    <string name="employee_access_pin_button">Задать или сбросить PIN</string>
+    <string name="employee_access_pin_clear">Убрать PIN</string>
+    <string name="employee_access_pin_required">Чтобы включить доступ, задайте сотруднику PIN</string>
+    <string name="employee_access_saved">Доступ сохранён</string>
+    <string name="employee_access_hint">Права ограничивают только интерфейс приложения, а не данные в экспорте и отчётах.</string>
+    <string name="access_template_receiver">Приёмщик</string>
+    <string name="access_template_executor">Исполнитель</string>
+    <string name="access_template_manager">Менеджер</string>
+    <string name="access_template_director">Директор</string>
+    <string name="permission_orders_view">Заказы: просмотр</string>
+    <string name="permission_orders_create">Заказы: создание</string>
+    <string name="permission_orders_edit">Заказы: правка и удаление</string>
+    <string name="permission_payouts_view">Видеть выплаты</string>
+    <string name="permission_stock_view">Склад: просмотр</string>
+    <string name="permission_stock_edit">Склад: правка</string>
+    <string name="permission_cash_view">Касса: просмотр</string>
+    <string name="permission_cash_edit">Касса: правка</string>
+    <string name="permission_reports">Отчёты</string>
+    <string name="permission_clients_view">Клиенты: просмотр</string>
+    <string name="permission_clients_edit">Клиенты: правка</string>
     <string name="order_problem">Описание проблемы</string>
     <string name="order_status_label">Статус заказа</string>
     <string name="order_select_parts">Выбрать запчасти</string>
@@ -303,18 +415,14 @@
     <string name="onboarding_theme_label">Тема оформления</string>
     <string name="onboarding_language_label">Язык</string>
 
-    <!-- ✅ Типы бизнеса (4 типа — убраны electrical/plumbing, добавлено tailoring) -->
+    <!-- Типы бизнеса (пресеты): ремонт и автосервис. Порядок совпадает с businessKeys в SettingsActivity. -->
     <string-array name="business_type_labels">
         <item>Ремонт мобильных устройств</item>
         <item>Автосервис</item>
-        <item>Прачечная</item>
-        <item>Ателье</item>
     </string-array>
     <string-array name="business_type_keys">
         <item>mobile_repair</item>
         <item>auto_service</item>
-        <item>laundry</item>
-        <item>tailoring</item>
     </string-array>
 
     <!-- Авторизация -->
@@ -472,39 +580,6 @@
     <string name="order_auto_plate">Гос. номер</string>
     <string name="order_auto_mileage">Пробег (км)</string>
     <string name="order_auto_work_type">Тип работ</string>
-
-    <!-- Поля для прачечной -->
-    <string name="order_laundry_item_type">Тип изделия</string>
-    <string name="order_laundry_quantity">Количество (кг/шт)</string>
-    <string name="order_laundry_fabric">Тип ткани</string>
-    <string name="order_laundry_stain">Тип загрязнения</string>
-
-    <!-- Поля для ателье -->
-    <string name="order_tailor_item_type">Тип изделия</string>
-    <string name="order_tailor_size">Размер</string>
-    <string name="order_tailor_service_type">Тип услуги</string>
-    <string name="order_tailor_material">Материал</string>
-
-    <!-- Общие поля -->
-    <string name="order_urgency">Срочность</string>
-
-    <!-- Метки для сохранения динамических полей заказа (Марка:, VIN: и т.п.) в единую строку
-         device/problem, на языке интерфейса, действующем в момент сохранения заказа.
-         Значения должны дословно совпадать с ru/en-вариантами, зашитыми в
-         OrdersFragment.extractValueBilingual(), которая читает эти поля обратно
-         независимо от текущего языка. -->
-    <string name="label_order_model">Марка:</string>
-    <string name="label_order_plate">Гос.номер:</string>
-    <string name="label_order_mileage">Пробег:</string>
-    <string name="label_order_type">Тип:</string>
-    <string name="label_order_qty">Кол-во:</string>
-    <string name="label_order_fabric">Ткань:</string>
-    <string name="label_order_stain">Загрязнение:</string>
-    <string name="label_order_urgency_colon">Срочность:</string>
-    <string name="label_order_size">Размер:</string>
-    <string name="label_order_service">Услуга:</string>
-    <string name="label_order_material">Материал:</string>
-    <string name="label_order_description">Описание:</string>
 
     <!-- Статусы заказа -->
     <string name="status_new">Новый</string>

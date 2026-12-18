@@ -25,7 +25,22 @@ import java.util.Map;
  */
 public final class OrderFieldCodec {
 
+    /**
+     * Служебный ключ в customFields: пресет, по полям которого заказ был создан. Нужен, чтобы заказ
+     * открывался на редактирование с теми же полями даже после переключения типа бизнеса.
+     * Не пересекается с ключами полей (встроенные без подчёркивания в начале, поля владельца «u_…»).
+     */
+    public static final String PRESET_KEY = "_preset";
+
     private OrderFieldCodec() {}
+
+    /** Пресет, по полям которого создан заказ; null у заказов без customFields (созданных раньше). */
+    public static String presetOf(Order order) {
+        JSONObject json = parseCustomFields(order.getCustomFields());
+        if (json == null) return null;
+        String preset = json.optString(PRESET_KEY, "");
+        return BusinessTypes.isSupported(preset) ? preset : null;
+    }
 
     /**
      * Значения всех полей профиля для заказа: ключ поля, значение (пустая строка = не заполнено).
@@ -70,6 +85,9 @@ public final class OrderFieldCodec {
                 putOrRemove(merged, f.key, normalizeValue(f, e.getValue()));
             }
         }
+        // Метка пресета ставится только если в заказе есть хоть одно значение.
+        merged.remove(PRESET_KEY);
+        if (merged.length() > 0) putOrRemove(merged, PRESET_KEY, profile.presetKey);
         order.setCustomFields(merged.length() == 0 ? null : merged.toString());
 
         List<String> deviceParts = new ArrayList<>();
@@ -78,6 +96,7 @@ public final class OrderFieldCodec {
             String raw = jsonValue(merged, f.key);
             if (raw.isEmpty()) continue;
             String shown = displayValue(f, raw, lang);
+            if (shown.isEmpty()) continue;   // например, вариант списка удалён: подпись без значения не нужна
             if (f.builtin) {
                 String legacyKey = "en".equals(lang) ? f.legacyKeyEn : f.legacyKeyRu;
                 String part = legacyKey == null ? shown : legacyKey + " " + shown;
@@ -108,7 +127,9 @@ public final class OrderFieldCodec {
         if (raw == null || raw.isEmpty()) return "";
         if (f.type == FieldType.CHOICE) {
             FieldDef.Option o = f.findOption(raw);
-            return o != null ? o.label(lang) : raw;
+            if (o != null) return o.label(lang);
+            // Вариант удалён из списка: сохранённый идентификатор человеку ничего не говорит.
+            return FieldDef.isValidOptionId(raw) ? "" : raw;
         }
         if (f.type == FieldType.DATE) {
             try {

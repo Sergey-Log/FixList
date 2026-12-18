@@ -2,6 +2,7 @@ package com.fixlist.ui;
 
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.view.MenuItem;
 import android.os.Bundle;
 import android.view.View;
 import androidx.activity.EdgeToEdge;
@@ -13,6 +14,10 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import androidx.viewpager2.widget.ViewPager2;
 import com.fixlist.R;
+import com.fixlist.profile.BusinessProfile;
+import com.fixlist.profile.ProfileStore;
+import com.fixlist.profile.Terms;
+import com.fixlist.ui.orders.OrderFormBuilder;
 import com.fixlist.ui.orders.OrdersFragment;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
@@ -89,6 +94,8 @@ public class MainActivity extends AppCompatActivity {
         // Синхронизация BottomNavigation с ViewPager2
         setupBottomNavigation();
         setupViewPagerSync();
+        applyTerms();
+        setupAccess();
 
         // Устанавливаем начальную вкладку
         if (savedInstanceState == null) {
@@ -152,6 +159,43 @@ public class MainActivity extends AppCompatActivity {
      * Связывает BottomNavigation с ViewPager2.
      * Нажатие на иконку → переключает страницу.
      */
+    /**
+     * Вход при запуске: если включён PIN владельца или есть сотрудники с доступом, до входа содержимое
+     * скрыто и показан выбор пользователя с PIN. Иначе приложение открывается как раньше, от имени владельца.
+     */
+    private void setupAccess() {
+        final View root = findViewById(R.id.main);
+        final View switchUser = findViewById(R.id.btn_switch_user);
+        switchUser.setOnClickListener(v -> com.fixlist.ui.access.AccessUi.switchUser(this, this::recreate));
+        if (!com.fixlist.access.AccessManager.isLoggedIn()) root.setVisibility(View.INVISIBLE);
+        com.fixlist.ui.access.AccessUi.requireLogin(this, () -> {
+            root.setVisibility(View.VISIBLE);
+            com.fixlist.ui.access.AccessUi.refreshSwitchButton(this, switchUser);
+        });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Владелец мог переименовать вкладки в редакторе профиля (Настройки → Поля карточки заказа).
+        applyTerms();
+        // ...и включить или выключить вход по PIN в настройках.
+        if (com.fixlist.access.AccessManager.isLoggedIn()) {
+            com.fixlist.ui.access.AccessUi.refreshSwitchButton(this, findViewById(R.id.btn_switch_user));
+        }
+    }
+
+    /** Подставляет названия вкладок «Заказы» и «Клиенты» из профиля бизнеса. */
+    private void applyTerms() {
+        if (bottomNavigation == null) return;   // onCreate мог завершиться раньше (например, переход на онбординг)
+        BusinessProfile profile = ProfileStore.load(getSharedPreferences(ProfileStore.PREFS_NAME, MODE_PRIVATE));
+        String lang = OrderFormBuilder.detectLang(this);
+        MenuItem orders = bottomNavigation.getMenu().findItem(R.id.nav_orders);
+        if (orders != null) orders.setTitle(Terms.resolve(this, profile, Terms.ORDERS, lang));
+        MenuItem clients = bottomNavigation.getMenu().findItem(R.id.nav_clients);
+        if (clients != null) clients.setTitle(Terms.resolve(this, profile, Terms.CLIENTS, lang));
+    }
+
     private void setupBottomNavigation() {
         bottomNavigation.setOnItemSelectedListener(item -> {
             int position;

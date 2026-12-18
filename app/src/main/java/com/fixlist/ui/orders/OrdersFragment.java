@@ -33,6 +33,11 @@ import com.fixlist.data.database.entity.CashOperation;
 import com.fixlist.data.database.entity.Client;
 import com.fixlist.data.database.entity.Employee;
 import com.fixlist.data.database.entity.Order;
+import com.fixlist.profile.BusinessProfile;
+import com.fixlist.profile.FieldDef;
+import com.fixlist.profile.OrderFieldCodec;
+import com.fixlist.profile.ProfileStore;
+import com.fixlist.profile.Terms;
 import com.fixlist.data.database.entity.OrderItem;
 import com.fixlist.data.database.model.OrderWithItems;
 import com.fixlist.utils.HistoryLogger;
@@ -52,6 +57,7 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -451,7 +457,8 @@ public class OrdersFragment extends Fragment {
                 actionLabel = event.getAction();
         }
 
-        return categoryLabel + " — " + actionLabel + ": " + event.getDescription();
+        return categoryLabel + " — " + actionLabel + ": " + event.getDescription()
+                + com.fixlist.access.HistoryAuthor.suffix(event);
     }
 
     private void showShiftReportDialog(String report,
@@ -643,7 +650,8 @@ public class OrdersFragment extends Fragment {
                         String line = com.fixlist.data.database.entity.HistoryLog.ACTION_DELETE.equals(log.getAction())
                                 ? getString(R.string.history_action_deleted, log.getDescription())
                                 : getString(R.string.history_action_added, log.getDescription());
-                        sb.append(df.format(log.getTimestamp())).append(" — ").append(line).append("\n");
+                        sb.append(df.format(log.getTimestamp())).append(" — ").append(line)
+                                .append(com.fixlist.access.HistoryAuthor.suffix(log)).append("\n");
                     }
                     tv.setText(sb.toString().trim());
                 }
@@ -905,117 +913,59 @@ public class OrdersFragment extends Fragment {
     // ✅ НОВЫЕ МЕТОДЫ ДЛЯ ДИНАМИЧЕСКИХ ПОЛЕЙ ПОД ТИП БИЗНЕСА
     // ============================================================
 
-    /**
-     * Получает тип бизнеса из настроек.
-     */
-    private String getBusinessType() {
-        SharedPreferences prefs = requireContext().getSharedPreferences("fixlist_settings", Context.MODE_PRIVATE);
-        // Нормализация: химчистка, ателье и прочие снятые типы читаются как «ремонт».
-        return com.fixlist.profile.ProfileStore.getBusinessType(prefs);
+    /** Форма полей карточки заказа в открытом диалоге (строится по профилю бизнеса). */
+    private OrderFormBuilder orderForm;
+
+    /** Профиль бизнеса: выбранного сейчас типа, а при presetKey != null указанного пресета. */
+    private BusinessProfile loadBusinessProfile(@Nullable String presetKey) {
+        SharedPreferences prefs = requireContext().getSharedPreferences(ProfileStore.PREFS_NAME, Context.MODE_PRIVATE);
+        return presetKey != null ? ProfileStore.load(prefs, presetKey) : ProfileStore.load(prefs);
     }
 
     /**
-     * Загружает layout для выбранного типа бизнеса в контейнер.
+     * Строит поля карточки заказа по профилю бизнеса и, при редактировании,
+     * заполняет их значениями заказа (в том числе созданного до появления customFields).
      */
     private void setupBusinessFields(ViewGroup container, @Nullable Order order) {
-        String businessType = getBusinessType();
-        container.removeAllViews();
-
-        int layoutResId;
-        switch (businessType) {
-            case "auto_service":
-                layoutResId = R.layout.layout_order_auto_service;
-                break;
-            case "laundry":
-                layoutResId = R.layout.layout_order_laundry;
-                break;
-            case "tailoring":
-                layoutResId = R.layout.layout_order_tailoring;
-                break;
-            default:
-                layoutResId = R.layout.layout_order_mobile_repair;
-                break;
-        }
-
-        LayoutInflater.from(requireContext()).inflate(layoutResId, container, true);
-
+        // Заказ редактируется по полям того пресета, в котором он создан, даже если владелец
+        // потом переключил тип бизнеса. У заказов без отметки пресета берётся текущий профиль.
+        BusinessProfile profile = loadBusinessProfile(order != null ? OrderFieldCodec.presetOf(order) : null);
+        orderForm = OrderFormBuilder.build(requireContext(), container, profile);
         if (order != null) {
-            fillBusinessFields(businessType, container, order);
+            orderForm.fill(OrderFieldCodec.read(order, profile));
         }
     }
 
-    /**
-     * Заполняет динамические поля при редактировании.
-     */
-    private void fillBusinessFields(String businessType, ViewGroup container, Order order) {
-        String device = order.getDeviceInfo() != null ? order.getDeviceInfo() : "";
-        String problem = order.getProblem() != null ? order.getProblem() : "";
-
-        switch (businessType) {
-            case "auto_service":
-                EditText editModel = container.findViewById(R.id.edit_auto_model);
-                EditText editVin = container.findViewById(R.id.edit_auto_vin);
-                EditText editPlate = container.findViewById(R.id.edit_auto_plate);
-                EditText editMileage = container.findViewById(R.id.edit_auto_mileage);
-                EditText editWorkType = container.findViewById(R.id.edit_auto_work_type);
-
-                if (editModel != null) editModel.setText(extractValueBilingual(device, "Марка:", "Model:"));
-                if (editVin != null) editVin.setText(extractValue(device, "VIN:"));
-                if (editPlate != null) editPlate.setText(extractValueBilingual(device, "Гос.номер:", "Plate:"));
-                if (editMileage != null) editMileage.setText(extractValueBilingual(device, "Пробег:", "Mileage:"));
-                if (editWorkType != null) editWorkType.setText(problem);
-                break;
-
-            case "laundry":
-                EditText editItem = container.findViewById(R.id.edit_laundry_item);
-                EditText editQuantity = container.findViewById(R.id.edit_laundry_quantity);
-                EditText editFabric = container.findViewById(R.id.edit_laundry_fabric);
-                EditText editStain = container.findViewById(R.id.edit_laundry_stain);
-                EditText editUrgency = container.findViewById(R.id.edit_laundry_urgency);
-
-                if (editItem != null) editItem.setText(extractValueBilingual(device, "Тип:", "Type:"));
-                if (editQuantity != null) editQuantity.setText(extractValueBilingual(device, "Кол-во:", "Qty:"));
-                if (editFabric != null) editFabric.setText(extractValueBilingual(device, "Ткань:", "Fabric:"));
-                if (editStain != null) editStain.setText(extractValueBilingual(problem, "Загрязнение:", "Stain:"));
-                if (editUrgency != null) editUrgency.setText(extractValueBilingual(problem, "Срочность:", "Urgency:"));
-                break;
-
-            case "tailoring":
-                EditText editTailorItem = container.findViewById(R.id.edit_tailor_item);
-                EditText editSize = container.findViewById(R.id.edit_tailor_size);
-                EditText editService = container.findViewById(R.id.edit_tailor_service);
-                EditText editMaterial = container.findViewById(R.id.edit_tailor_material);
-                EditText editDescription = container.findViewById(R.id.edit_tailor_description);
-
-                if (editTailorItem != null) editTailorItem.setText(extractValueBilingual(device, "Тип:", "Type:"));
-                if (editSize != null) editSize.setText(extractValueBilingual(device, "Размер:", "Size:"));
-                if (editService != null) editService.setText(extractValueBilingual(problem, "Услуга:", "Service:"));
-                if (editMaterial != null) editMaterial.setText(extractValueBilingual(device, "Материал:", "Material:"));
-                if (editDescription != null) editDescription.setText(extractValueBilingual(problem, "Описание:", "Description:"));
-                break;
-
-            default:
-                EditText editDevice = container.findViewById(R.id.edit_text_device);
-                EditText editProblem = container.findViewById(R.id.edit_text_problem);
-                if (editDevice != null) editDevice.setText(device);
-                if (editProblem != null) editProblem.setText(problem);
-                break;
-        }
+    /** Подписи «Кто принял» и «Кто выполнил» берутся из профиля бизнеса (владелец может их переименовать). */
+    private void applyRoleTerms(View root) {
+        BusinessProfile profile = loadBusinessProfile(null);
+        String lang = OrderFormBuilder.detectLang(requireContext());
+        TextView receivedBy = root.findViewById(R.id.label_received_by);
+        if (receivedBy != null) receivedBy.setText(Terms.resolve(requireContext(), profile, Terms.RECEIVED_BY, lang));
+        TextView completedBy = root.findViewById(R.id.label_completed_by);
+        if (completedBy != null) completedBy.setText(Terms.resolve(requireContext(), profile, Terms.COMPLETED_BY, lang));
     }
 
     /**
-     * Пункт 1: применяет шаблон к форме заказа. Переиспользует {@link #fillBusinessFields}
-     * (тот же код, что заполняет поля при редактировании заказа) — так подстановка
-     * корректно работает для любого текущего типа бизнеса (авто, химчистка, ателье и т.д.),
-     * без дублирования парсинга полей под каждый тип.
+     * Пункт 1: применяет шаблон к форме заказа. Шаблон хранит две строки (устройство и описание)
+     * в том же виде, что колонки заказа, поэтому разбирается тем же кодеком, что и старые заказы:
+     * это работает для любого пресета. Заполняются только поля пресета; поля, добавленные
+     * владельцем, и всё уже введённое в них остаются как есть.
      */
-    private void applyTemplateToForm(ViewGroup businessFieldsContainer, String businessType,
-                                      com.fixlist.data.database.entity.OrderTemplate template,
+    private void applyTemplateToForm(com.fixlist.data.database.entity.OrderTemplate template,
                                       EditText editWorkPrice) {
-        Order templateAsOrder = new Order();
-        templateAsOrder.setDeviceInfo(template.getDeviceType());
-        templateAsOrder.setProblem(template.getDescription());
-        fillBusinessFields(businessType, businessFieldsContainer, templateAsOrder);
+        if (orderForm != null) {
+            Order templateAsOrder = new Order();
+            templateAsOrder.setDeviceInfo(template.getDeviceType());
+            templateAsOrder.setProblem(template.getDescription());
+            BusinessProfile profile = orderForm.getProfile();
+            Map<String, String> all = OrderFieldCodec.read(templateAsOrder, profile);
+            Map<String, String> presetOnly = new LinkedHashMap<>();
+            for (FieldDef f : profile.orderedFields()) {
+                if (f.builtin) presetOnly.put(f.key, all.get(f.key));
+            }
+            orderForm.fill(presetOnly);
+        }
         if (template.getWorkPrice() > 0) {
             editWorkPrice.setText(formatAmountForInput(template.getWorkPrice()));
         }
@@ -1023,8 +973,7 @@ public class OrdersFragment extends Fragment {
     }
 
     /** Показывает список сохранённых шаблонов для выбора и применяет выбранный к форме. */
-    private void showTemplatePickerDialog(ViewGroup businessFieldsContainer, String businessType,
-                                           EditText editWorkPrice) {
+    private void showTemplatePickerDialog(EditText editWorkPrice) {
         new Thread(() -> {
             List<com.fixlist.data.database.entity.OrderTemplate> templates =
                     com.fixlist.data.database.AppDatabase.getInstance(requireContext())
@@ -1042,103 +991,11 @@ public class OrdersFragment extends Fragment {
                 new AlertDialog.Builder(requireContext())
                         .setTitle(R.string.order_template_picker_title)
                         .setItems(names, (d, which) ->
-                                applyTemplateToForm(businessFieldsContainer, businessType,
-                                        templates.get(which), editWorkPrice))
+                                applyTemplateToForm(templates.get(which), editWorkPrice))
                         .setNegativeButton(R.string.action_cancel, null)
                         .show();
             });
         }).start();
-    }
-
-    /**
-     * Извлекает значение из строки формата "Ключ: значение".
-     */
-    private String extractValue(String text, String key) {
-        if (text == null || !text.contains(key)) return "";
-        int start = text.indexOf(key) + key.length();
-        int end = text.indexOf(",", start);
-        if (end == -1) end = text.length();
-        return text.substring(start, end).trim();
-    }
-
-    /**
-     * Языко-независимое извлечение поля: старые заказы могли быть сохранены с меткой
-     * на русском, новые — с меткой на текущем языке интерфейса (см. {@link #saveBusinessFields}).
-     * Проверяем оба варианта, чтобы данные корректно читались независимо от того,
-     * на каком языке был выбран интерфейс в момент сохранения заказа.
-     */
-    private String extractValueBilingual(String text, String ruKey, String enKey) {
-        String value = extractValue(text, ruKey);
-        if (!value.isEmpty()) return value;
-        return extractValue(text, enKey);
-    }
-
-    /**
-     * Сохраняет данные из динамических полей в Order.
-     *
-     * Пункт 11: метки ("Марка:", "VIN:" и т.п.) теперь берутся из строковых
-     * ресурсов и пишутся на текущем языке интерфейса, а не всегда на русском.
-     * VIN не локализуется — обозначение одинаковое в обоих языках.
-     * Чтение (см. {@link #extractValueBilingual}) уже давно умеет распознавать
-     * как русский, так и английский вариант метки, поэтому старые заказы,
-     * сохранённые ещё до этого исправления, продолжат читаться корректно.
-     */
-    private void saveBusinessFields(String businessType, ViewGroup container, Order order) {
-        switch (businessType) {
-            case "auto_service":
-                EditText editModel = container.findViewById(R.id.edit_auto_model);
-                EditText editVin = container.findViewById(R.id.edit_auto_vin);
-                EditText editPlate = container.findViewById(R.id.edit_auto_plate);
-                EditText editMileage = container.findViewById(R.id.edit_auto_mileage);
-                EditText editWorkType = container.findViewById(R.id.edit_auto_work_type);
-
-                String device = getString(R.string.label_order_model) + " " + getTrimmedText(editModel) +
-                        ", VIN: " + getTrimmedText(editVin) +
-                        ", " + getString(R.string.label_order_plate) + " " + getTrimmedText(editPlate) +
-                        ", " + getString(R.string.label_order_mileage) + " " + getTrimmedText(editMileage);
-                order.setDeviceInfo(device);
-                order.setProblem(getTrimmedText(editWorkType));
-                break;
-
-            case "laundry":
-                EditText editItem = container.findViewById(R.id.edit_laundry_item);
-                EditText editQuantity = container.findViewById(R.id.edit_laundry_quantity);
-                EditText editFabric = container.findViewById(R.id.edit_laundry_fabric);
-                EditText editStain = container.findViewById(R.id.edit_laundry_stain);
-                EditText editUrgency = container.findViewById(R.id.edit_laundry_urgency);
-
-                device = getString(R.string.label_order_type) + " " + getTrimmedText(editItem) +
-                        ", " + getString(R.string.label_order_qty) + " " + getTrimmedText(editQuantity) +
-                        ", " + getString(R.string.label_order_fabric) + " " + getTrimmedText(editFabric);
-                String problem = getString(R.string.label_order_stain) + " " + getTrimmedText(editStain) +
-                        ", " + getString(R.string.label_order_urgency_colon) + " " + getTrimmedText(editUrgency);
-                order.setDeviceInfo(device);
-                order.setProblem(problem);
-                break;
-
-            case "tailoring":
-                EditText editTailorItem = container.findViewById(R.id.edit_tailor_item);
-                EditText editSize = container.findViewById(R.id.edit_tailor_size);
-                EditText editService = container.findViewById(R.id.edit_tailor_service);
-                EditText editMaterial = container.findViewById(R.id.edit_tailor_material);
-                EditText editDescription = container.findViewById(R.id.edit_tailor_description);
-
-                device = getString(R.string.label_order_type) + " " + getTrimmedText(editTailorItem) +
-                        ", " + getString(R.string.label_order_size) + " " + getTrimmedText(editSize) +
-                        ", " + getString(R.string.label_order_material) + " " + getTrimmedText(editMaterial);
-                problem = getString(R.string.label_order_service) + " " + getTrimmedText(editService) +
-                        ", " + getString(R.string.label_order_description) + " " + getTrimmedText(editDescription);
-                order.setDeviceInfo(device);
-                order.setProblem(problem);
-                break;
-
-            default:
-                EditText editDevice = container.findViewById(R.id.edit_text_device);
-                EditText editProblem = container.findViewById(R.id.edit_text_problem);
-                order.setDeviceInfo(getTrimmedText(editDevice));
-                order.setProblem(getTrimmedText(editProblem));
-                break;
-        }
     }
 
     /**
@@ -1386,12 +1243,13 @@ public class OrdersFragment extends Fragment {
 
         // ✅ Загружаем динамические поля
         setupBusinessFields(containerBusinessFields, order);
+        applyRoleTerms(form);
 
         // Пункт 1: кнопка «Создать из шаблона» — заполняет устройство/тип, описание
         // и стоимость работы из выбранного шаблона; дальше поля можно редактировать.
         com.google.android.material.button.MaterialButton btnUseTemplate = form.findViewById(R.id.btn_use_template);
         btnUseTemplate.setOnClickListener(v ->
-                showTemplatePickerDialog(containerBusinessFields, getBusinessType(), editWorkPrice));
+                showTemplatePickerDialog(editWorkPrice));
 
         boolean isEdit = (order != null);
         if (isEdit) {
@@ -1499,12 +1357,9 @@ public class OrdersFragment extends Fragment {
                 .create();
 
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if ("mobile_repair".equals(getBusinessType())) {
-                EditText editDevice = containerBusinessFields.findViewById(R.id.edit_text_device);
-                if (editDevice != null && getTrimmedText(editDevice).isEmpty()) {
-                    editDevice.setError(getString(R.string.order_device_required));
-                    return;
-                }
+            // Обязательность берётся из профиля бизнеса; у пустого обязательного поля показывается ошибка.
+            if (orderForm != null && !orderForm.validate()) {
+                return;
             }
             String clientName = getTrimmedText(editClientName);
             if (clientName.isEmpty()) {
@@ -1555,7 +1410,7 @@ public class OrdersFragment extends Fragment {
                 order.setPhotoPathsList(new ArrayList<>(pendingPhotos));
 
                 // ✅ Сохраняем динамические поля
-                saveBusinessFields(getBusinessType(), containerBusinessFields, order);
+                OrderFieldCodec.write(order, orderForm.getProfile(), orderForm.collect(), orderForm.getLang());
 
                 viewModel.updateOrder(order,
                         () -> {
@@ -1589,13 +1444,16 @@ public class OrdersFragment extends Fragment {
                 newOrder.setPhotoPathsList(new ArrayList<>(pendingPhotos));
 
                 // ✅ Сохраняем динамические поля
-                saveBusinessFields(getBusinessType(), containerBusinessFields, newOrder);
+                OrderFieldCodec.write(newOrder, orderForm.getProfile(), orderForm.collect(), orderForm.getLang());
 
                 viewModel.insertOrder(newOrder, selectedParts, onSuccess, onError);
             }
         }));
 
-        dialog.setOnDismissListener(d -> onPhotosChanged = null);
+        dialog.setOnDismissListener(d -> {
+            onPhotosChanged = null;
+            orderForm = null;
+        });
 
         dialog.show();
         // Пункт 3: тот же стиль скруглённого диалога с оранжевой обводкой

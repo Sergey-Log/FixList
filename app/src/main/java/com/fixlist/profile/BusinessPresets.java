@@ -25,7 +25,8 @@ public final class BusinessPresets {
                     LegacySource.DEVICE, "VIN:", "VIN:"));
             list.add(FieldDef.builtin("plate", R.string.order_auto_plate, FieldType.TEXT, false, false,
                     LegacySource.DEVICE, "Гос.номер:", "Plate:"));
-            list.add(FieldDef.builtin("mileage", R.string.order_auto_mileage, FieldType.TEXT, false, false,
+            // Пробег: число (в старой форме поле принимало только цифры).
+            list.add(FieldDef.builtin("mileage", R.string.order_auto_mileage, FieldType.NUMBER, false, false,
                     LegacySource.DEVICE, "Пробег:", "Mileage:"));
             list.add(FieldDef.builtin("work_type", R.string.order_auto_work_type, FieldType.TEXT, true, false,
                     LegacySource.PROBLEM, null, null));

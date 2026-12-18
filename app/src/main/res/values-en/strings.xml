@@ -207,7 +207,119 @@
     <string name="order_client_name">Client name</string>
     <string name="order_client_phone">Phone</string>
     <string name="order_device">Device *</string>
-    <string name="order_device_required">Please specify the device</string>
+    <string name="field_required">Required field</string>
+    <string name="field_choice_none">Not selected</string>
+
+    <!-- Order card field editor -->
+    <string name="settings_profile_editor">Order card fields</string>
+    <string name="settings_profile_editor_hint">Hide, rename or add your own fields</string>
+    <string name="profile_editor_title">Order card fields</string>
+    <string name="profile_editor_preset">Business type: %1$s</string>
+    <string name="profile_editor_hint">Changes apply to the selected business type and to new and edited orders. Values in existing orders are kept.</string>
+    <string name="profile_field_visible">Show</string>
+    <string name="profile_field_required">Required</string>
+    <string name="profile_field_source_builtin">Built in</string>
+    <string name="profile_field_source_custom">Custom field</string>
+    <string name="profile_type_text">Text</string>
+    <string name="profile_type_number">Number</string>
+    <string name="profile_type_date">Date</string>
+    <string name="profile_type_choice">Choice list</string>
+    <string name="profile_add_field">Add field</string>
+    <string name="profile_reset">Reset to defaults</string>
+    <string name="profile_reset_title">Reset fields?</string>
+    <string name="profile_reset_message">Default fields, order and names will be restored. Fields you added will disappear from the form, but values in existing orders are kept.</string>
+    <string name="profile_reset_done">Fields reset</string>
+    <string name="profile_new_field_title">New field</string>
+    <string name="profile_edit_field_title">Edit field</string>
+    <string name="profile_label_ru">Name (Russian)</string>
+    <string name="profile_label_en">Name (English)</string>
+    <string name="profile_label_default_hint">Default: %1$s</string>
+    <string name="profile_field_type">Field type</string>
+    <string name="profile_type_locked">The field type cannot be changed after creation</string>
+    <string name="profile_multiline">Multi-line field</string>
+    <string name="profile_options">List options</string>
+    <string name="profile_option_ru">Option (Russian)</string>
+    <string name="profile_option_en">Option (English)</string>
+    <string name="profile_add_option">Add option</string>
+    <string name="profile_error_label_empty">Enter a name in at least one language</string>
+    <string name="profile_error_no_options">Add at least one option</string>
+    <string name="profile_delete_field_title">Delete field?</string>
+    <string name="profile_delete_field_message">The field “%1$s” will disappear from the form. Values in existing orders are kept but will not be shown.</string>
+    <string name="profile_move_up">Move up</string>
+    <string name="profile_move_down">Move down</string>
+
+    <!-- Tab and label names -->
+    <string name="profile_terms_title">Names</string>
+    <string name="profile_terms_hint">These names are used in the tabs and labels. Other texts in the app do not change.</string>
+    <string name="profile_term_orders">Orders tab</string>
+    <string name="profile_term_clients">Clients tab</string>
+    <string name="profile_term_received_by">“Received by” label</string>
+    <string name="profile_term_completed_by">“Completed by” label</string>
+    <string name="profile_term_edit_title">Edit name</string>
+    <string name="profile_term_default_hint">If empty: %1$s</string>
+
+    <!-- Sign-in, PIN and permissions -->
+    <string name="access_owner">Owner</string>
+    <string name="access_login_title">Sign in</string>
+    <string name="access_login_user">User</string>
+    <string name="access_login_pin">PIN</string>
+    <string name="access_login_button">Sign in</string>
+    <string name="access_login_wrong_pin">Wrong PIN</string>
+    <string name="access_login_no_pin_employee">No PIN is set for this user. Ask the owner to set one.</string>
+    <string name="access_login_forgot">Forgot PIN?</string>
+    <string name="access_switch_user">Switch user</string>
+    <string name="access_forgot_title">Forgot PIN?</string>
+    <string name="access_forgot_employee_hint">An employee\'s PIN is reset by the owner: sign in as the owner and open Settings → Employees → Access.</string>
+    <string name="access_forgot_owner_account">Enter the password of the account %1$s to set a new owner PIN.</string>
+    <string name="access_forgot_owner_noaccount">You are not signed in to a cloud account, so the owner PIN cannot be recovered. The only option is clearing the app data (Android settings → Apps → FixList → Storage → Clear data). All data on this device will be deleted.</string>
+    <string name="access_forgot_password_hint">Account password</string>
+    <string name="access_forgot_continue">Continue</string>
+    <string name="access_set_pin_title">Owner PIN</string>
+    <string name="access_set_pin_current">Current PIN</string>
+    <string name="access_set_pin_new">New PIN (4–6 digits)</string>
+    <string name="access_set_pin_confirm">Repeat PIN</string>
+    <string name="access_set_pin_required">Employees have access to the app, so an owner PIN is required. Set it to continue.</string>
+    <string name="access_pin_invalid">PIN: 4 to 6 digits</string>
+    <string name="access_pin_mismatch">PINs do not match</string>
+    <string name="access_pin_saved">PIN saved</string>
+    <string name="access_pin_removed">PIN removed</string>
+    <string name="access_pin_remove">Remove PIN</string>
+    <string name="access_pin_remove_blocked">The PIN cannot be removed while employees have access to the app</string>
+    <string name="access_pin_disclaimer">The PIN protects against accidental access to the interface, not against an attacker: it does not encrypt the data on the device.</string>
+    <string name="access_pin_forgot_note">If you forget the owner PIN: when signed in to a cloud account you can set a new one using the account password. Without an account the only option is clearing the app data (all data will be deleted), so make a JSON export in advance.</string>
+    <string name="access_owner_only">This is available to the owner only</string>
+    <string name="settings_access_pin">Owner PIN</string>
+    <string name="settings_access_pin_hint">Sign-in at launch and user switching</string>
+    <string name="settings_access_pin_set">Set</string>
+    <string name="settings_access_pin_unset">Not set</string>
+    <string name="employee_access_button">Access</string>
+    <string name="employees_access_badge">has access</string>
+    <string name="employee_access_title">Access: %1$s</string>
+    <string name="employee_access_allow">Can sign in to the app</string>
+    <string name="employee_access_templates">Quick sets</string>
+    <string name="employee_access_permissions">Permissions</string>
+    <string name="employee_access_pin_set">Employee PIN is set</string>
+    <string name="employee_access_pin_unset">Employee PIN is not set</string>
+    <string name="employee_access_pin_button">Set or reset PIN</string>
+    <string name="employee_access_pin_clear">Remove PIN</string>
+    <string name="employee_access_pin_required">Set a PIN for the employee to enable access</string>
+    <string name="employee_access_saved">Access saved</string>
+    <string name="employee_access_hint">Permissions restrict the app interface only, not the data in exports and reports.</string>
+    <string name="access_template_receiver">Receiver</string>
+    <string name="access_template_executor">Executor</string>
+    <string name="access_template_manager">Manager</string>
+    <string name="access_template_director">Director</string>
+    <string name="permission_orders_view">Orders: view</string>
+    <string name="permission_orders_create">Orders: create</string>
+    <string name="permission_orders_edit">Orders: edit and delete</string>
+    <string name="permission_payouts_view">View payouts</string>
+    <string name="permission_stock_view">Stock: view</string>
+    <string name="permission_stock_edit">Stock: edit</string>
+    <string name="permission_cash_view">Cash: view</string>
+    <string name="permission_cash_edit">Cash: edit</string>
+    <string name="permission_reports">Reports</string>
+    <string name="permission_clients_view">Clients: view</string>
+    <string name="permission_clients_edit">Clients: edit</string>
     <string name="order_problem">Problem Description</string>
     <string name="order_status_label">Order Status</string>
     <string name="order_select_parts">Select Parts</string>
@@ -303,18 +415,14 @@
     <string name="onboarding_theme_label">Theme</string>
     <string name="onboarding_language_label">Language</string>
 
-    <!-- ✅ Business Types (4 types) -->
+    <!-- Business types (presets): repair and auto service. Order matches businessKeys in SettingsActivity. -->
     <string-array name="business_type_labels">
         <item>Mobile Device Repair</item>
         <item>Auto Service</item>
-        <item>Laundry</item>
-        <item>Tailoring</item>
     </string-array>
     <string-array name="business_type_keys">
         <item>mobile_repair</item>
         <item>auto_service</item>
-        <item>laundry</item>
-        <item>tailoring</item>
     </string-array>
 
     <!-- Authentication -->
@@ -472,39 +580,6 @@
     <string name="order_auto_plate">License Plate</string>
     <string name="order_auto_mileage">Mileage (km)</string>
     <string name="order_auto_work_type">Work Type</string>
-
-    <!-- Laundry Fields -->
-    <string name="order_laundry_item_type">Item Type</string>
-    <string name="order_laundry_quantity">Quantity (kg/pcs)</string>
-    <string name="order_laundry_fabric">Fabric Type</string>
-    <string name="order_laundry_stain">Stain Type</string>
-
-    <!-- Tailoring Fields -->
-    <string name="order_tailor_item_type">Item Type</string>
-    <string name="order_tailor_size">Size</string>
-    <string name="order_tailor_service_type">Service Type</string>
-    <string name="order_tailor_material">Material</string>
-
-    <!-- Common -->
-    <string name="order_urgency">Urgency</string>
-
-    <!-- Labels used to pack dynamic order fields (Model:, VIN:, etc.) into a single
-         device/problem string, in the interface language active when the order is saved.
-         Values must exactly match the ru/en variants hardcoded in
-         OrdersFragment.extractValueBilingual(), which reads these fields back
-         regardless of the current interface language. -->
-    <string name="label_order_model">Model:</string>
-    <string name="label_order_plate">Plate:</string>
-    <string name="label_order_mileage">Mileage:</string>
-    <string name="label_order_type">Type:</string>
-    <string name="label_order_qty">Qty:</string>
-    <string name="label_order_fabric">Fabric:</string>
-    <string name="label_order_stain">Stain:</string>
-    <string name="label_order_urgency_colon">Urgency:</string>
-    <string name="label_order_size">Size:</string>
-    <string name="label_order_service">Service:</string>
-    <string name="label_order_material">Material:</string>
-    <string name="label_order_description">Description:</string>
 
     <!-- Order Statuses -->
     <string name="status_new">New</string>

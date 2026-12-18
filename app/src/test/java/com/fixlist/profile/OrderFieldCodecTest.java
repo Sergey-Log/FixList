@@ -235,9 +235,23 @@ public class OrderFieldCodecTest {
     }
 
     @Test
-    public void unknownChoiceIdIsShownAsIs() {
+    public void deletedChoiceOptionIsShownEmpty() {
         FieldDef color = repair.addCustomField(FieldType.CHOICE, "Цвет", "Color");
-        assertEquals("o_gone", OrderFieldCodec.displayValue(color, "o_gone", "ru"));
+        assertEquals("", OrderFieldCodec.displayValue(color, "o_gone", "ru"));
+        // значение, не похожее на идентификатор варианта, показывается как есть
+        assertEquals("Красный", OrderFieldCodec.displayValue(color, "Красный", "ru"));
+    }
+
+    @Test
+    public void deletedChoiceOptionDoesNotAppearInListText() {
+        FieldDef color = repair.addCustomField(FieldType.CHOICE, "Цвет", "Color");
+        FieldDef.Option black = color.addOption("Чёрный", "Black");
+        Order o = new Order();
+        OrderFieldCodec.write(o, repair, map("device", "iPhone", color.key, black.id), "ru");
+        assertEquals("iPhone, Цвет: Чёрный", o.getDeviceInfo());
+        color.options.clear();
+        OrderFieldCodec.write(o, repair, map("device", "iPhone"), "ru");
+        assertEquals("iPhone", o.getDeviceInfo());
     }
 
     @Test
@@ -295,6 +309,70 @@ public class OrderFieldCodecTest {
         OrderFieldCodec.write(o, repair, map("device", "Y"), "ru");
         assertEquals("важно", parse(o.getCustomFields()).optString(f.key));
         assertEquals("Y", o.getDeviceInfo());
+    }
+
+    // ---------------------------------------------------- пресет заказа
+
+    @Test
+    public void presetIsRecordedWhenValuesAreWritten() {
+        Order a = new Order();
+        OrderFieldCodec.write(a, auto, map("model", "Lada"), "ru");
+        assertEquals("auto_service", OrderFieldCodec.presetOf(a));
+
+        Order r = new Order();
+        OrderFieldCodec.write(r, repair, map("device", "iPhone"), "ru");
+        assertEquals("mobile_repair", OrderFieldCodec.presetOf(r));
+    }
+
+    @Test
+    public void legacyOrderHasNoPreset() {
+        assertNull(OrderFieldCodec.presetOf(legacyOrder("iPhone", "Экран")));
+    }
+
+    @Test
+    public void emptyOrderHasNoPresetMarker() {
+        Order o = new Order();
+        OrderFieldCodec.write(o, repair, map("device", ""), "ru");
+        assertNull(o.getCustomFields());
+        assertNull(OrderFieldCodec.presetOf(o));
+    }
+
+    @Test
+    public void presetMarkerIsNotReturnedAsAFieldValue() {
+        Order o = new Order();
+        OrderFieldCodec.write(o, repair, map("device", "iPhone"), "ru");
+        assertTrue(!OrderFieldCodec.read(o, repair).containsKey(OrderFieldCodec.PRESET_KEY));
+    }
+
+    @Test
+    public void unknownPresetMarkerIsIgnored() {
+        Order o = new Order();
+        o.setCustomFields("{\"_preset\":\"laundry\",\"device\":\"X\"}");
+        assertNull(OrderFieldCodec.presetOf(o));
+    }
+
+    @Test
+    public void editingAnOrderByItsOwnPresetKeepsItsListText() {
+        // Заказ создан в «ремонте», затем владелец переключил тип бизнеса на «автосервис».
+        Order o = new Order();
+        OrderFieldCodec.write(o, repair, map("device", "iPhone 12", "problem", "Экран"), "ru");
+
+        // Форма открывает такой заказ по полям его пресета, а не активного профиля.
+        BusinessProfile own = BusinessProfile.defaultFor(OrderFieldCodec.presetOf(o));
+        OrderFieldCodec.write(o, own, OrderFieldCodec.read(o, own), "ru");
+
+        assertEquals("iPhone 12", o.getDeviceInfo());
+        assertEquals("Экран", o.getProblem());
+    }
+
+    @Test
+    public void editingByAForeignPresetWouldLoseText() {
+        // Фиксирует причину, по которой форма берёт профиль пресета заказа: по чужому профилю
+        // значения не находятся и склеенный текст пустеет.
+        Order o = new Order();
+        OrderFieldCodec.write(o, repair, map("device", "iPhone 12"), "ru");
+        OrderFieldCodec.write(o, auto, OrderFieldCodec.read(o, auto), "ru");
+        assertEquals("", o.getDeviceInfo());
     }
 
     // ---------------------------------------------------- обязательные поля
