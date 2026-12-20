@@ -8,7 +8,11 @@ import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.Transformations;
 import androidx.lifecycle.ViewModel;
 
+import com.fixlist.access.AccessManager;
+import com.fixlist.access.AccessUser;
+import com.fixlist.data.database.AppDatabase;
 import com.fixlist.data.database.entity.Part;
+import com.fixlist.data.database.entity.StockReceipt;
 import com.fixlist.data.repository.FixListRepository;
 
 import java.util.List;
@@ -23,6 +27,7 @@ import java.util.concurrent.Future;
 public class PartsViewModel extends ViewModel {
 
     private final FixListRepository repository;
+    private final AppDatabase db;
 
     /** Фоновый поток для операций Room insert/update/delete (запрещено на главном потоке). */
     private final ExecutorService diskIo = Executors.newSingleThreadExecutor();
@@ -40,7 +45,9 @@ public class PartsViewModel extends ViewModel {
      * @param context контекст для инициализации репозитория; сохраняется не будет, используется application context
      */
     public PartsViewModel(@NonNull Context context) {
-        this.repository = FixListRepository.getInstance(context.getApplicationContext());
+        Context app = context.getApplicationContext();
+        this.db = AppDatabase.getInstance(app);
+        this.repository = FixListRepository.getInstance(app);
         this.allParts = repository.getAllParts();
         this.searchResults = Transformations.switchMap(searchQuery, query -> {
             if (query == null || query.trim().isEmpty()) {
@@ -107,6 +114,77 @@ public class PartsViewModel extends ViewModel {
     @NonNull
     public LiveData<Part> getPartById(int id) {
         return repository.getPartById(id);
+    }
+
+    /** История приходов и закупочных цен одной запчасти (новые сверху). */
+    @NonNull
+    public LiveData<List<StockReceipt>> getStockReceipts(int partId) {
+        return db.stockReceiptDao().getByPart(partId);
+    }
+
+    /**
+     * Вставить новую запчасть и (если указаны остаток и закупочная цена) сразу записать
+     * начальный приход в {@code stock_receipts} в одной транзакции.
+     */
+    public void insertPartWithReceiptAsync(@NonNull Part part,
+                                           @NonNull Runnable onSuccess,
+                                           @NonNull Runnable onError) {
+        final AccessUser author = AccessManager.current();
+        diskIo.execute(() -> {
+            try {
+                db.runInTransaction(() -> {
+                    long newId = repository.insertPart(part);
+                    part.setId((int) newId);
+                    if (part.getQuantity() > 0 && part.getBuyPrice() > 0) {
+                        StockReceipt receipt = buildReceipt(part, part.getQuantity(), part.getBuyPrice(), author);
+                        db.stockReceiptDao().insert(receipt);
+                    }
+                });
+                mainHandler.post(onSuccess);
+            } catch (Exception e) {
+                mainHandler.post(onError);
+            }
+        });
+    }
+
+    /**
+     * Обновить запчасть после поступления и записать приход в {@code stock_receipts}
+     * в одной транзакции Room.
+     */
+    public void recordStockInAsync(@NonNull Part updatedPart,
+                                   int deltaQty,
+                                   double incomingBuyPrice,
+                                   @NonNull Runnable onSuccess,
+                                   @NonNull Runnable onError) {
+        final AccessUser author = AccessManager.current();
+        diskIo.execute(() -> {
+            try {
+                db.runInTransaction(() -> {
+                    repository.updatePart(updatedPart);
+                    if (deltaQty > 0) {
+                        StockReceipt receipt = buildReceipt(updatedPart, deltaQty, incomingBuyPrice, author);
+                        db.stockReceiptDao().insert(receipt);
+                    }
+                });
+                mainHandler.post(onSuccess);
+            } catch (Exception e) {
+                mainHandler.post(onError);
+            }
+        });
+    }
+
+    @NonNull
+    private static StockReceipt buildReceipt(@NonNull Part part, int quantity, double buyPrice, @NonNull AccessUser author) {
+        StockReceipt receipt = new StockReceipt();
+        receipt.setPartId(part.getId());
+        receipt.setPartName(part.getName());
+        receipt.setQuantity(quantity);
+        receipt.setBuyPrice(Math.max(0.0, buyPrice));
+        receipt.setAvgBuyPriceAfter(Math.max(0.0, part.getBuyPrice()));
+        receipt.setTimestamp(System.currentTimeMillis());
+        receipt.setAuthorId(author.id);
+        receipt.setAuthorName(author.name);
+        return receipt;
     }
 
     // Handler для колбэков на главном потоке

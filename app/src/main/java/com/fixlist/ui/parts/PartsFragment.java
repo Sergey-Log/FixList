@@ -24,10 +24,13 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.fixlist.R;
 import com.fixlist.access.AccessManager;
+import com.fixlist.access.HistoryAuthor;
 import com.fixlist.access.Permission;
 import com.fixlist.data.database.AppDatabase;
 import com.fixlist.data.database.entity.HistoryLog;
 import com.fixlist.data.database.entity.Part;
+import com.fixlist.data.database.entity.StockReceipt;
+import com.fixlist.stock.StockAdjustmentPlanner;
 import com.fixlist.utils.HistoryLogger;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
@@ -245,15 +248,80 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
             details.append("\n\n").append(getString(R.string.part_stock_movement_hint));
         }
 
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        LinearLayout content = new LinearLayout(requireContext());
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(pad, pad / 2, pad, 0);
+
+        TextView detailsView = new TextView(requireContext());
+        detailsView.setText(details.toString());
+        detailsView.setTextIsSelectable(true);
+        content.addView(detailsView);
+
+        // Кнопка истории закупочных цен — доступна всем, кто видит склад (закупочные цены не скрываются).
+        MaterialButton btnReceipts = new MaterialButton(requireContext(),
+                null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        btnReceipts.setText(R.string.part_receipts_button);
+        btnReceipts.setAllCaps(false);
+        LinearLayout.LayoutParams btnParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        btnParams.topMargin = pad;
+        btnReceipts.setLayoutParams(btnParams);
+        btnReceipts.setOnClickListener(v -> showStockReceiptsDialog(part));
+        content.addView(btnReceipts);
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(requireContext());
+        scroll.addView(content);
+
         AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.part_detail_title)
-                .setMessage(details.toString())
+                .setView(scroll)
                 .setPositiveButton(R.string.action_cancel, (d, which) -> d.dismiss());
         if (canEdit) {
             builder.setNeutralButton(R.string.action_edit, (d, which) -> showEditPartDialog(part));
             builder.setNegativeButton(R.string.action_delete, (d, which) -> showDeleteConfirmation(part));
         }
         builder.show();
+    }
+
+    /** Диалог истории приходов и закупочных цен конкретной запчасти. */
+    private void showStockReceiptsDialog(@NonNull Part part) {
+        LiveData<List<StockReceipt>> liveData = viewModel.getStockReceipts(part.getId());
+        liveData.observe(getViewLifecycleOwner(), new Observer<List<StockReceipt>>() {
+            @Override
+            public void onChanged(List<StockReceipt> receipts) {
+                liveData.removeObserver(this);
+                String text = buildReceiptsText(receipts);
+                new AlertDialog.Builder(requireContext())
+                        .setTitle(getString(R.string.part_receipts_title, part.getName()))
+                        .setMessage(text)
+                        .setPositiveButton(R.string.about_app_close, (d, which) -> d.dismiss())
+                        .show();
+            }
+        });
+    }
+
+    private String buildReceiptsText(@Nullable List<StockReceipt> receipts) {
+        if (receipts == null || receipts.isEmpty()) {
+            return getString(R.string.part_receipts_empty);
+        }
+        SimpleDateFormat df = new SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault());
+        StringBuilder sb = new StringBuilder();
+        for (StockReceipt r : receipts) {
+            String date = df.format(r.getTimestamp());
+            String author = HistoryAuthor.suffixForName(r.getAuthorName());
+            if (r.getBuyPrice() > 0) {
+                sb.append(getString(R.string.part_receipts_line,
+                        date, author, r.getQuantity(),
+                        String.format(Locale.getDefault(), "%.0f ₽", r.getBuyPrice()),
+                        String.format(Locale.getDefault(), "%.0f ₽", r.getAvgBuyPriceAfter())));
+            } else {
+                sb.append(getString(R.string.part_receipts_line_no_price,
+                        date, author, r.getQuantity()));
+            }
+            sb.append("\n\n");
+        }
+        return sb.toString().trim();
     }
 
     /**
@@ -448,7 +516,7 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
     }
 
     private void insertNewPart(Part part, AlertDialog dialog) {
-        viewModel.insertPartAsync(part,
+        viewModel.insertPartWithReceiptAsync(part,
                 () -> {
                     HistoryLogger.logPartAdded(requireContext(), part.getName());
                     dialog.dismiss();
@@ -465,8 +533,14 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
                 .setMessage(message)
                 .setPositiveButton(R.string.parts_duplicate_increase, (d, which) -> {
                     int oldQuantity = existing.getQuantity();
-                    existing.setQuantity(oldQuantity + newPart.getQuantity());
-                    viewModel.updatePartAsync(existing,
+                    int addedQty = newPart.getQuantity();
+                    existing.setQuantity(oldQuantity + addedQty);
+                    double incomingPrice = newPart.getBuyPrice() > 0 ? newPart.getBuyPrice() : existing.getBuyPrice();
+                    if (newPart.getBuyPrice() > 0 && addedQty > 0) {
+                        existing.setBuyPrice(StockAdjustmentPlanner.weightedAverageBuyPrice(
+                                existing.getBuyPrice(), oldQuantity, newPart.getBuyPrice(), addedQty));
+                    }
+                    viewModel.recordStockInAsync(existing, addedQty, incomingPrice,
                             () -> {
                                 HistoryLogger.logPartEdited(requireContext(),
                                         describePartChange(existing, oldQuantity, existing.getLocation()));
@@ -659,6 +733,7 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
                     // Пересчёт средней себестоимости при поступлении с указанной ценой:
                     boolean costChanged = false;
                     double newAvgCost = oldBuyPrice;
+                    double recordedIncomingPrice = oldBuyPrice;
                     if (isStockIn) {
                         String priceText = getTrimmedText(editPrice);
                         if (!priceText.isEmpty()) {
@@ -669,7 +744,9 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
                                 incomingPrice = -1;
                             }
                             if (incomingPrice >= 0 && newQuantity > 0) {
-                                newAvgCost = (oldBuyPrice * oldQuantity + incomingPrice * delta) / newQuantity;
+                                recordedIncomingPrice = incomingPrice;
+                                newAvgCost = StockAdjustmentPlanner.weightedAverageBuyPrice(
+                                        oldBuyPrice, oldQuantity, incomingPrice, delta);
                                 if (Math.abs(newAvgCost - oldBuyPrice) > 0.005) {
                                     part.setBuyPrice(newAvgCost);
                                     costChanged = true;
@@ -687,41 +764,52 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
                     String movementDescription = movementLabel + ": " + describePartChange(part, oldQuantity, part.getLocation())
                             + (comment.isEmpty() ? "" : " — " + comment);
 
-                    viewModel.updatePartAsync(part,
-                            () -> {
-                                HistoryLogger.logPartEdited(requireContext(), movementDescription);
+                    final android.content.Context appContext = requireContext().getApplicationContext();
+                    Runnable onSaved = () -> {
+                        HistoryLogger.logPartEdited(appContext, movementDescription);
 
-                                StringBuilder message = new StringBuilder(getString(R.string.part_stock_movement_done));
-                                if (finalCostChanged) {
-                                    message.append("\n").append(getString(R.string.part_stock_movement_cost_updated, finalNewAvgCost));
-                                }
+                        StringBuilder message = new StringBuilder(getString(R.string.part_stock_movement_done));
+                        if (finalCostChanged) {
+                            message.append("\n").append(getString(R.string.part_stock_movement_cost_updated, finalNewAvgCost));
+                        }
 
-                                // ✅ FIX 3: delta и oldBuyPrice теперь 100% final, лямбда работает без ошибок
-                                if (!isStockIn && oldBuyPrice > 0) {
-                                    double cashAmount = oldBuyPrice * delta;
+                        if (!isStockIn && oldBuyPrice > 0) {
+                            double cashAmount = oldBuyPrice * delta;
 
-                                    String cashDescription = getString(R.string.part_stock_movement_type_out)
-                                            + ": " + part.getName()
-                                            + (comment.isEmpty() ? "" : " — " + comment);
+                            String cashDescription = getString(R.string.part_stock_movement_type_out)
+                                    + ": " + part.getName()
+                                    + (comment.isEmpty() ? "" : " — " + comment);
 
-                                    com.fixlist.data.database.entity.CashOperation cashOp =
-                                            new com.fixlist.data.database.entity.CashOperation(
-                                                    cashAmount, cashDescription,
-                                                    com.fixlist.data.database.entity.CashOperation.TYPE_WITHDRAWAL);
+                            com.fixlist.data.database.entity.CashOperation cashOp =
+                                    new com.fixlist.data.database.entity.CashOperation(
+                                            cashAmount, cashDescription,
+                                            com.fixlist.data.database.entity.CashOperation.TYPE_WITHDRAWAL);
 
-                                    new Thread(() -> AppDatabase.getInstance(requireContext())
-                                            .cashOperationDao().insert(cashOp)).start();
+                            new Thread(() -> AppDatabase.getInstance(appContext)
+                                    .cashOperationDao().insert(cashOp)).start();
 
-                                    HistoryLogger.logCashAdded(requireContext(),
-                                            "\u2212" + String.format(java.util.Locale.getDefault(), "%.0f ₽", cashAmount)
-                                                    + " — " + cashDescription);
+                            HistoryLogger.logCashAdded(appContext,
+                                    "\u2212" + String.format(java.util.Locale.getDefault(), "%.0f ₽", cashAmount)
+                                            + " — " + cashDescription);
 
-                                    message.append("\n").append(getString(R.string.part_stock_movement_cash_deducted, cashAmount));
-                                }
+                            message.append("\n").append(getString(R.string.part_stock_movement_cash_deducted, cashAmount));
+                        }
 
-                                Toast.makeText(requireContext(), message.toString(), Toast.LENGTH_LONG).show();
-                            },
-                            () -> Toast.makeText(requireContext(), getString(R.string.error_generic_save), Toast.LENGTH_SHORT).show());
+                        if (isAdded()) {
+                            Toast.makeText(requireContext(), message.toString(), Toast.LENGTH_LONG).show();
+                        }
+                    };
+                    Runnable onSaveError = () -> {
+                        if (isAdded()) {
+                            Toast.makeText(requireContext(), getString(R.string.error_generic_save), Toast.LENGTH_SHORT).show();
+                        }
+                    };
+
+                    if (isStockIn) {
+                        viewModel.recordStockInAsync(part, delta, recordedIncomingPrice, onSaved, onSaveError);
+                    } else {
+                        viewModel.updatePartAsync(part, onSaved, onSaveError);
+                    }
                 })
                 .setNegativeButton(R.string.action_cancel, null)
                 .show();

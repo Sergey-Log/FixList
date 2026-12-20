@@ -41,6 +41,8 @@ public class OrderPartPickerAdapter extends RecyclerView.Adapter<OrderPartPicker
 
     private final Map<Integer, Boolean> selected = new HashMap<>();
     private final Map<Integer, Integer> quantities = new HashMap<>();
+    /** Количество, уже списанное текущим редактируемым заказом (доступно ему сверх текущего остатка). */
+    private final Map<Integer, Integer> alreadyDeducted = new HashMap<>();
 
     public OrderPartPickerAdapter(@NonNull TotalListener totalListener) {
         this.totalListener = totalListener;
@@ -62,6 +64,21 @@ public class OrderPartPickerAdapter extends RecyclerView.Adapter<OrderPartPicker
         }
         notifyDataSetChanged();
         notifyTotal();
+    }
+
+    /**
+     * Передаёт исходные позиции редактируемого заказа (из БД), чтобы при проверке остатка
+     * учитывать уже списанное этим же заказом количество ({@code stockDeducted == true}).
+     */
+    public void setAlreadyDeducted(List<OrderItem> originalItems) {
+        alreadyDeducted.clear();
+        if (originalItems == null) return;
+        for (OrderItem item : originalItems) {
+            if (item != null && item.getPartId() > 0 && item.isStockDeducted() && item.getQuantity() > 0) {
+                Integer prev = alreadyDeducted.get(item.getPartId());
+                alreadyDeducted.put(item.getPartId(), (prev != null ? prev : 0) + item.getQuantity());
+            }
+        }
     }
 
     /**
@@ -161,7 +178,8 @@ public class OrderPartPickerAdapter extends RecyclerView.Adapter<OrderPartPicker
                 continue;
             }
             int q = quantities.getOrDefault(pid, 1);
-            if (q < 1 || q > p.getQuantity()) {
+            int maxAllowed = p.getQuantity() + alreadyDeducted.getOrDefault(pid, 0);
+            if (q < 1 || q > maxAllowed) {
                 return false;
             }
         }

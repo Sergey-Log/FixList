@@ -66,6 +66,10 @@ public interface OrderDao {
     @Query("SELECT * FROM order_items WHERE orderId = :orderId")
     LiveData<List<OrderItem>> getOrderItems(int orderId);
 
+    /** Синхронное чтение позиций заказа (для расчёта возврата/списания склада в транзакции). */
+    @Query("SELECT * FROM order_items WHERE orderId = :orderId")
+    List<OrderItem> getOrderItemsSync(int orderId);
+
     @Transaction
     default void insertOrderWithItems(Order order, List<OrderItem> items) {
         long newId = insertOrder(order);

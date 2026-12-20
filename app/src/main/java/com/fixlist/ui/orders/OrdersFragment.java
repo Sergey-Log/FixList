@@ -1360,6 +1360,7 @@ public class OrdersFragment extends Fragment {
         MaterialButton btnPayrollOverride = form.findViewById(R.id.btn_payroll_override);
 
         List<OrderItem> selectedParts = new ArrayList<>();
+        final boolean[] partsModified = { false };
 
         if (isEdit && orderItems != null) {
             selectedParts.addAll(orderItems);
@@ -1413,11 +1414,12 @@ public class OrdersFragment extends Fragment {
             btnPayrollOverride.setVisibility(View.GONE);
         }
 
-        btnSelectParts.setOnClickListener(v -> showPartsPickerDialog(selectedParts, textSelectedParts));
+        Runnable markPartsModified = () -> partsModified[0] = true;
+        btnSelectParts.setOnClickListener(v -> showPartsPickerDialog(selectedParts, orderItems, textSelectedParts, markPartsModified));
 
         // Пункт 4: добавить запчасть от руки, без привязки к остатку склада
         android.widget.Button btnAddManualPart = form.findViewById(R.id.btn_add_manual_part);
-        btnAddManualPart.setOnClickListener(v -> showAddManualPartDialog(selectedParts, textSelectedParts));
+        btnAddManualPart.setOnClickListener(v -> showAddManualPartDialog(selectedParts, textSelectedParts, markPartsModified));
 
         AlertDialog dialog = new AlertDialog.Builder(requireContext())
                 .setTitle(isEdit ? getString(R.string.order_edit_title) : getString(R.string.order_create_title))
@@ -1460,6 +1462,11 @@ public class OrdersFragment extends Fragment {
                 dialog.dismiss();
                 Toast.makeText(requireContext(), R.string.order_saved_success, Toast.LENGTH_SHORT).show();
             };
+            OrderViewModel.StockErrorCallback onStockError = details -> new AlertDialog.Builder(requireContext())
+                    .setTitle(R.string.order_stock_insufficient_title)
+                    .setMessage(details)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show();
             Runnable onError = () -> Toast.makeText(requireContext(), R.string.order_save_error, Toast.LENGTH_SHORT).show();
 
             if (isEdit) {
@@ -1482,21 +1489,20 @@ public class OrdersFragment extends Fragment {
                 // ✅ Сохраняем динамические поля
                 OrderFieldCodec.write(order, orderForm.getProfile(), orderForm.collect(), orderForm.getLang());
 
-                viewModel.updateOrder(order,
-                        () -> {
-                            for (String oldPhoto : oldPhotosBeforeSave) {
-                                if (!pendingPhotos.contains(oldPhoto)) {
-                                    com.fixlist.utils.PhotoStorageHelper.delete(oldPhoto);
-                                }
-                            }
-                            if (!selectedParts.isEmpty()) {
-                                viewModel.addPartsToOrder(order.getId(), selectedParts, onSuccess, onError);
-                            } else {
-                                onSuccess.run();
-                            }
-                        },
-                        onError
-                );
+                Runnable onEditSuccess = () -> {
+                    for (String oldPhoto : oldPhotosBeforeSave) {
+                        if (!pendingPhotos.contains(oldPhoto)) {
+                            com.fixlist.utils.PhotoStorageHelper.delete(oldPhoto);
+                        }
+                    }
+                    onSuccess.run();
+                };
+
+                if (partsModified[0]) {
+                    viewModel.updateOrderWithItems(order, selectedParts, onEditSuccess, onStockError, onError);
+                } else {
+                    viewModel.updateOrder(order, onEditSuccess, onError);
+                }
             } else {
                 Order newOrder = new Order(clientName, clientPhone, "", "");
                 newOrder.setStatus(status);
@@ -1516,7 +1522,7 @@ public class OrdersFragment extends Fragment {
                 // ✅ Сохраняем динамические поля
                 OrderFieldCodec.write(newOrder, orderForm.getProfile(), orderForm.collect(), orderForm.getLang());
 
-                viewModel.insertOrder(newOrder, selectedParts, onSuccess, onError);
+                viewModel.insertOrder(newOrder, selectedParts, onSuccess, onStockError, onError);
             }
         }));
 
@@ -1725,7 +1731,7 @@ public class OrdersFragment extends Fragment {
         }
     }
 
-    private void showAddManualPartDialog(List<OrderItem> selectedParts, TextView textSelectedParts) {
+    private void showAddManualPartDialog(List<OrderItem> selectedParts, TextView textSelectedParts, Runnable onModified) {
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         LinearLayout form = new LinearLayout(requireContext());
         form.setOrientation(LinearLayout.VERTICAL);
@@ -1795,6 +1801,7 @@ public class OrdersFragment extends Fragment {
                     manualItem.setBuyCost(cost);
                     selectedParts.add(manualItem);
                     updateSelectedPartsText(selectedParts, textSelectedParts);
+                    if (onModified != null) onModified.run();
                 })
                 .setNegativeButton(R.string.action_cancel, null)
                 .show();
@@ -1815,7 +1822,8 @@ public class OrdersFragment extends Fragment {
         }, initial.get(Calendar.YEAR), initial.get(Calendar.MONTH), initial.get(Calendar.DAY_OF_MONTH)).show();
     }
 
-    private void showPartsPickerDialog(List<OrderItem> selectedParts, TextView textSelectedParts) {
+    private void showPartsPickerDialog(List<OrderItem> selectedParts, @Nullable List<OrderItem> originalOrderItems,
+                                       TextView textSelectedParts, Runnable onModified) {
         androidx.lifecycle.LiveData<java.util.List<com.fixlist.data.database.entity.Part>> liveData =
                 viewModel.getAllParts();
 
@@ -1831,6 +1839,7 @@ public class OrdersFragment extends Fragment {
 
                 OrderPartPickerAdapter pickerAdapter = new OrderPartPickerAdapter(total -> { });
                 pickerAdapter.setParts(parts);
+                pickerAdapter.setAlreadyDeducted(originalOrderItems);
                 // ✅ Отмечаем уже добавленные в заказ запчасти галочкой и восстанавливаем
                 // их количество — иначе при повторном открытии список выглядел так,
                 // будто ничего не выбрано, хотя позиции уже есть в заказе.
@@ -1905,6 +1914,7 @@ public class OrdersFragment extends Fragment {
                             selectedParts.addAll(pickerAdapter.buildOrderItems());
                             selectedParts.addAll(manualItems);
                             updateSelectedPartsText(selectedParts, textSelectedParts);
+                            if (onModified != null) onModified.run();
                         })
                         .setNegativeButton(R.string.action_cancel, (d, which) -> d.dismiss())
                         .create()

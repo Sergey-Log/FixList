@@ -659,4 +659,15 @@
     <string name="shift_report_chart_payouts_title">💵 Payouts by employee</string>
     <string name="shift_report_chart_no_data">No data for this period</string>
     <string name="chart_owner_label">Owner</string>
+
+    <!-- Automatic stock deduction and purchase price history -->
+    <string name="order_stock_insufficient_title">Insufficient stock</string>
+    <string name="order_stock_insufficient_item">• %1$s: available %2$d, required %3$d</string>
+    <string name="history_stock_order_deduct">Deducted for order #%1$d: %2$s (%3$d → %4$d pcs)</string>
+    <string name="history_stock_order_return">Returned from order #%1$d: %2$s (%3$d → %4$d pcs)</string>
+    <string name="part_receipts_button">Purchase price history</string>
+    <string name="part_receipts_title">Purchase history: %1$s</string>
+    <string name="part_receipts_empty">No stock receipts recorded yet</string>
+    <string name="part_receipts_line">%1$s%2$s\n+%3$d pcs at %4$s → avg %5$s</string>
+    <string name="part_receipts_line_no_price">%1$s%2$s\n+%3$d pcs (purchase price not set)</string>
 </resources>

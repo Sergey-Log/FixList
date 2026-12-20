@@ -659,4 +659,15 @@
     <string name="shift_report_chart_payouts_title">💵 Выплаты по сотрудникам</string>
     <string name="shift_report_chart_no_data">Нет данных за период</string>
     <string name="chart_owner_label">Владелец</string>
+
+    <!-- Автосписание склада и история закупочных цен -->
+    <string name="order_stock_insufficient_title">Недостаточно запчастей на складе</string>
+    <string name="order_stock_insufficient_item">• %1$s: доступно %2$d, требуется %3$d</string>
+    <string name="history_stock_order_deduct">Списание под заказ #%1$d: %2$s (%3$d → %4$d шт.)</string>
+    <string name="history_stock_order_return">Возврат из заказа #%1$d: %2$s (%3$d → %4$d шт.)</string>
+    <string name="part_receipts_button">История закупочных цен</string>
+    <string name="part_receipts_title">История закупок: %1$s</string>
+    <string name="part_receipts_empty">Записей о поступлениях пока нет</string>
+    <string name="part_receipts_line">%1$s%2$s\n+%3$d шт. по %4$s → средн. %5$s</string>
+    <string name="part_receipts_line_no_price">%1$s%2$s\n+%3$d шт. (цена закупки не указана)</string>
 </resources>

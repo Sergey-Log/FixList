@@ -53,6 +53,14 @@ public interface PartDao {
     @Query("SELECT * FROM parts WHERE id = :id")
     LiveData<Part> getPartById(int id);
 
+    /** Синхронное чтение запчасти по id (для транзакций автосписания). */
+    @Query("SELECT * FROM parts WHERE id = :id")
+    Part getPartByIdSync(int id);
+
+    /** Обновление только остатка запчасти внутри транзакции. */
+    @Query("UPDATE parts SET quantity = :quantity WHERE id = :partId")
+    void updateQuantity(int partId, int quantity);
+
     /**
      * Поиск по подстроке в названии, артикуле или местоположении (LIKE) — чтобы можно
      * было найти все запчасти на конкретной точке склада по названию местоположения.
