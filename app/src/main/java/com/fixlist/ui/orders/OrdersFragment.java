@@ -322,6 +322,7 @@ public class OrdersFragment extends Fragment {
 
         // Раздел «Выплаты» строится асинхронно — нужны сотрудники из БД (только при наличии права PAYOUTS_VIEW)
         final boolean canViewPayouts = AccessManager.can(Permission.PAYOUTS_VIEW);
+        final Context appCtx = requireContext().getApplicationContext();
         new Thread(() -> {
             StringBuilder payoutSb = new StringBuilder();
             java.util.List<String> payoutLabels = new java.util.ArrayList<>();
@@ -329,14 +330,14 @@ public class OrdersFragment extends Fragment {
 
             if (canViewPayouts) {
                 java.util.List<com.fixlist.data.database.entity.Employee> employees =
-                        com.fixlist.data.database.AppDatabase.getInstance(requireContext())
+                        com.fixlist.data.database.AppDatabase.getInstance(appCtx)
                                 .employeeDao().getAllSync();
                 java.util.Map<Integer, String> idToName = new java.util.HashMap<>();
                 for (com.fixlist.data.database.entity.Employee e : employees) {
                     idToName.put(e.getId(), e.getName());
                 }
 
-                android.content.SharedPreferences prefs = requireContext()
+                android.content.SharedPreferences prefs = appCtx
                         .getSharedPreferences("fixlist_settings", android.content.Context.MODE_PRIVATE);
                 com.fixlist.utils.PayoutCalculator.RoleConfig ownerConfig = com.fixlist.ui.SettingsActivity.readRoleConfig(
                         prefs, com.fixlist.ui.SettingsActivity.KEY_OWNER_PERCENT, 0,
@@ -355,35 +356,35 @@ public class OrdersFragment extends Fragment {
                         new com.fixlist.utils.PayoutCalculator(ownerConfig, receiverConfig, executorConfig);
                 com.fixlist.utils.PayoutCalculator.Result result = calculator.calculate(filteredOrders);
 
-                payoutSb.append("\n").append(getString(R.string.shift_report_payouts_title)).append("\n");
+                payoutSb.append("\n").append(appCtx.getString(R.string.shift_report_payouts_title)).append("\n");
                 if (result.employeeTotals.isEmpty()) {
-                    payoutSb.append(getString(R.string.shift_report_no_payouts)).append("\n");
+                    payoutSb.append(appCtx.getString(R.string.shift_report_no_payouts)).append("\n");
                 } else {
                     for (java.util.Map.Entry<Integer, Double> entry : result.employeeTotals.entrySet()) {
                         String name = idToName.get(entry.getKey());
-                        if (name == null) name = getString(R.string.employee_none);
+                        if (name == null) name = appCtx.getString(R.string.employee_none);
                         payoutSb.append("• ").append(name).append(": ")
                                 .append(String.format("%.0f ₽", entry.getValue())).append("\n");
                     }
                 }
-                payoutSb.append(getString(R.string.shift_report_owner_share,
+                payoutSb.append(appCtx.getString(R.string.shift_report_owner_share,
                         String.format("%.0f ₽", result.ownerTotal))).append("\n");
 
                 // Пункт: данные для диаграммы «Выплаты по сотрудникам» (+ доля владельца).
                 for (java.util.Map.Entry<Integer, Double> entry : result.employeeTotals.entrySet()) {
                     String name = idToName.get(entry.getKey());
-                    if (name == null) name = getString(R.string.employee_none);
+                    if (name == null) name = appCtx.getString(R.string.employee_none);
                     payoutLabels.add(name);
                     payoutValues.add(entry.getValue().floatValue());
                 }
                 if (result.ownerTotal > 0) {
-                    payoutLabels.add(getString(R.string.chart_owner_label));
+                    payoutLabels.add(appCtx.getString(R.string.chart_owner_label));
                     payoutValues.add((float) result.ownerTotal);
                 }
             }
 
             java.util.List<com.fixlist.data.database.entity.CashOperation> allCashOps =
-                    com.fixlist.data.database.AppDatabase.getInstance(requireContext())
+                    com.fixlist.data.database.AppDatabase.getInstance(appCtx)
                             .cashOperationDao().getAllSync();
             java.util.List<com.fixlist.data.database.entity.CashOperation> periodWithdrawals = new java.util.ArrayList<>();
             java.util.List<com.fixlist.data.database.entity.CashOperation> periodDeposits = new java.util.ArrayList<>();
@@ -401,50 +402,51 @@ public class OrdersFragment extends Fragment {
                 }
             }
             // Пункт 4: изъятия
-            payoutSb.append("\n").append(getString(R.string.shift_report_withdrawals_title)).append("\n");
+            payoutSb.append("\n").append(appCtx.getString(R.string.shift_report_withdrawals_title)).append("\n");
             if (periodWithdrawals.isEmpty()) {
-                payoutSb.append(getString(R.string.shift_report_no_withdrawals)).append("\n");
+                payoutSb.append(appCtx.getString(R.string.shift_report_no_withdrawals)).append("\n");
             } else {
                 for (com.fixlist.data.database.entity.CashOperation op : periodWithdrawals) {
-                    payoutSb.append(getString(R.string.shift_report_withdrawal_line,
+                    payoutSb.append(appCtx.getString(R.string.shift_report_withdrawal_line,
                             formatTime(op.getTimestamp()),
                             String.format("%.0f ₽", op.getAmount()), op.getDescription())).append("\n");
                 }
-                payoutSb.append(getString(R.string.shift_report_withdrawals_total,
+                payoutSb.append(appCtx.getString(R.string.shift_report_withdrawals_total,
                         String.format("%.0f ₽", totalWithdrawn))).append("\n");
             }
             // Пункт 4: внесения (пополнения кассы)
-            payoutSb.append("\n").append(getString(R.string.shift_report_deposits_title)).append("\n");
+            payoutSb.append("\n").append(appCtx.getString(R.string.shift_report_deposits_title)).append("\n");
             if (periodDeposits.isEmpty()) {
-                payoutSb.append(getString(R.string.shift_report_no_deposits)).append("\n");
+                payoutSb.append(appCtx.getString(R.string.shift_report_no_deposits)).append("\n");
             } else {
                 for (com.fixlist.data.database.entity.CashOperation op : periodDeposits) {
-                    payoutSb.append(getString(R.string.shift_report_withdrawal_line,
+                    payoutSb.append(appCtx.getString(R.string.shift_report_withdrawal_line,
                             formatTime(op.getTimestamp()),
                             String.format("%.0f ₽", op.getAmount()), op.getDescription())).append("\n");
                 }
-                payoutSb.append(getString(R.string.shift_report_deposits_total,
+                payoutSb.append(appCtx.getString(R.string.shift_report_deposits_total,
                         String.format("%.0f ₽", totalDeposited))).append("\n");
             }
 
             // Пункты 5 и 12: журнал событий за период (склад, клиенты, касса, статусы заказов)
             // с точным временем каждого изменения.
             java.util.List<com.fixlist.data.database.entity.HistoryLog> events =
-                    com.fixlist.data.database.AppDatabase.getInstance(requireContext())
+                    com.fixlist.data.database.AppDatabase.getInstance(appCtx)
                             .historyLogDao().getInRangeSync(startTime, endTime);
-            payoutSb.append("\n").append(getString(R.string.shift_report_events_title)).append("\n");
+            payoutSb.append("\n").append(appCtx.getString(R.string.shift_report_events_title)).append("\n");
             if (events.isEmpty()) {
-                payoutSb.append(getString(R.string.shift_report_no_events)).append("\n");
+                payoutSb.append(appCtx.getString(R.string.shift_report_no_events)).append("\n");
             } else {
                 for (com.fixlist.data.database.entity.HistoryLog event : events) {
-                    payoutSb.append(getString(R.string.shift_report_event_line,
+                    payoutSb.append(appCtx.getString(R.string.shift_report_event_line,
                             formatTime(event.getTimestamp()),
-                            describeHistoryEvent(event))).append("\n");
+                            describeHistoryEvent(appCtx, event))).append("\n");
                 }
             }
 
             if (!isAdded()) return;
             requireActivity().runOnUiThread(() -> {
+                if (!isAdded()) return;
                 final String report = sb.toString() + payoutSb;
                 showShiftReportDialog(report, revenueDayLabels, revenueDayValues,
                         statusLabels, statusValues, statusColors,
@@ -454,20 +456,20 @@ public class OrdersFragment extends Fragment {
     }
 
     /** Человекочитаемое описание события истории для отчёта (пункты 5 и 12). */
-    private String describeHistoryEvent(com.fixlist.data.database.entity.HistoryLog event) {
+    private String describeHistoryEvent(Context ctx, com.fixlist.data.database.entity.HistoryLog event) {
         String categoryLabel;
         switch (event.getCategory()) {
             case com.fixlist.data.database.entity.HistoryLog.CATEGORY_PART:
-                categoryLabel = getString(R.string.shift_report_event_category_part);
+                categoryLabel = ctx.getString(R.string.shift_report_event_category_part);
                 break;
             case com.fixlist.data.database.entity.HistoryLog.CATEGORY_CLIENT:
-                categoryLabel = getString(R.string.shift_report_event_category_client);
+                categoryLabel = ctx.getString(R.string.shift_report_event_category_client);
                 break;
             case com.fixlist.data.database.entity.HistoryLog.CATEGORY_CASH:
-                categoryLabel = getString(R.string.shift_report_event_category_cash);
+                categoryLabel = ctx.getString(R.string.shift_report_event_category_cash);
                 break;
             case com.fixlist.data.database.entity.HistoryLog.CATEGORY_ORDER:
-                categoryLabel = getString(R.string.shift_report_event_category_order);
+                categoryLabel = ctx.getString(R.string.shift_report_event_category_order);
                 break;
             default:
                 categoryLabel = event.getCategory();
@@ -476,16 +478,16 @@ public class OrdersFragment extends Fragment {
         String actionLabel;
         switch (event.getAction()) {
             case com.fixlist.data.database.entity.HistoryLog.ACTION_ADD:
-                actionLabel = getString(R.string.shift_report_event_action_add);
+                actionLabel = ctx.getString(R.string.shift_report_event_action_add);
                 break;
             case com.fixlist.data.database.entity.HistoryLog.ACTION_EDIT:
-                actionLabel = getString(R.string.shift_report_event_action_edit);
+                actionLabel = ctx.getString(R.string.shift_report_event_action_edit);
                 break;
             case com.fixlist.data.database.entity.HistoryLog.ACTION_DELETE:
-                actionLabel = getString(R.string.shift_report_event_action_delete);
+                actionLabel = ctx.getString(R.string.shift_report_event_action_delete);
                 break;
             case com.fixlist.data.database.entity.HistoryLog.ACTION_STATUS_CHANGE:
-                actionLabel = getString(R.string.shift_report_event_action_status_change);
+                actionLabel = ctx.getString(R.string.shift_report_event_action_status_change);
                 break;
             default:
                 actionLabel = event.getAction();
@@ -774,9 +776,10 @@ public class OrdersFragment extends Fragment {
             }
             int type = radioDeposit.isChecked() ? CashOperation.TYPE_DEPOSIT : CashOperation.TYPE_WITHDRAWAL;
             CashOperation op = new CashOperation(amount, description, type);
+            final Context appCtx = requireContext().getApplicationContext();
             new Thread(() -> com.fixlist.data.database.AppDatabase
-                    .getInstance(requireContext()).cashOperationDao().insert(op)).start();
-            com.fixlist.utils.HistoryLogger.logCashAdded(requireContext(),
+                    .getInstance(appCtx).cashOperationDao().insert(op)).start();
+            com.fixlist.utils.HistoryLogger.logCashAdded(appCtx,
                     (op.isDeposit() ? "+" : "\u2212") + String.format("%.0f ₽", amount) + " — " + description);
             dialog.dismiss();
         }));
@@ -789,9 +792,10 @@ public class OrdersFragment extends Fragment {
             Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
             return;
         }
+        final Context appCtx = requireContext().getApplicationContext();
         new Thread(() -> com.fixlist.data.database.AppDatabase
-                .getInstance(requireContext()).cashOperationDao().delete(op)).start();
-        com.fixlist.utils.HistoryLogger.logCashDeleted(requireContext(),
+                .getInstance(appCtx).cashOperationDao().delete(op)).start();
+        com.fixlist.utils.HistoryLogger.logCashDeleted(appCtx,
                 (op.isDeposit() ? "+" : "\u2212") + String.format("%.0f ₽", op.getAmount()) + " — " + op.getDescription());
         Toast.makeText(requireContext(), R.string.cash_operation_deleted, Toast.LENGTH_SHORT).show();
     }
@@ -1039,12 +1043,14 @@ public class OrdersFragment extends Fragment {
 
     /** Показывает список сохранённых шаблонов для выбора и применяет выбранный к форме. */
     private void showTemplatePickerDialog(EditText editWorkPrice) {
+        final Context appCtx = requireContext().getApplicationContext();
         new Thread(() -> {
             List<com.fixlist.data.database.entity.OrderTemplate> templates =
-                    com.fixlist.data.database.AppDatabase.getInstance(requireContext())
+                    com.fixlist.data.database.AppDatabase.getInstance(appCtx)
                             .orderTemplateDao().getAllSync();
             if (!isAdded()) return;
             requireActivity().runOnUiThread(() -> {
+                if (!isAdded()) return;
                 if (templates.isEmpty()) {
                     Toast.makeText(requireContext(), R.string.order_template_picker_empty, Toast.LENGTH_SHORT).show();
                     return;
@@ -1077,11 +1083,13 @@ public class OrdersFragment extends Fragment {
      */
     private void setupEmployeeSpinners(Spinner spinnerReceived, Spinner spinnerCompleted,
                                         @Nullable Order editingOrder, List<Employee>[] employeesHolder) {
+        final Context appCtx = requireContext().getApplicationContext();
         new Thread(() -> {
             List<Employee> employees = com.fixlist.data.database.AppDatabase
-                    .getInstance(requireContext()).employeeDao().getAllSync();
+                    .getInstance(appCtx).employeeDao().getAllSync();
             if (!isAdded()) return;
             requireActivity().runOnUiThread(() -> {
+                if (!isAdded()) return;
                 employeesHolder[0] = employees;
                 List<String> names = new ArrayList<>();
                 names.add(getString(R.string.employee_none));
@@ -1119,9 +1127,10 @@ public class OrdersFragment extends Fragment {
 
     private void setupClientPhoneAutocomplete(AutoCompleteTextView editClientPhone, EditText editClientName,
                                                LinearLayout containerExtraPhones, android.widget.CheckBox checkboxConsent) {
+        final Context appCtx = requireContext().getApplicationContext();
         new Thread(() -> {
             List<Client> clients = com.fixlist.data.database.AppDatabase
-                    .getInstance(requireContext()).clientDao().getAllClientsSync();
+                    .getInstance(appCtx).clientDao().getAllClientsSync();
             List<String> phones = new ArrayList<>();
             Map<String, String> phoneToName = new HashMap<>();
             Map<String, Client> phoneToClient = new HashMap<>();
@@ -1134,6 +1143,7 @@ public class OrdersFragment extends Fragment {
             }
             if (!isAdded()) return;
             requireActivity().runOnUiThread(() -> {
+                if (!isAdded()) return;
                 ArrayAdapter<String> adapter = new ArrayAdapter<String>(
                         requireContext(), android.R.layout.simple_dropdown_item_1line, phones) {
                     @Override
@@ -1201,9 +1211,10 @@ public class OrdersFragment extends Fragment {
      */
     private void syncClientExtras(String phone, List<String> extraPhones, boolean consentObtained) {
         if (phone == null || phone.trim().isEmpty()) return;
+        final Context appCtx = requireContext().getApplicationContext();
         new Thread(() -> {
             com.fixlist.data.database.dao.ClientDao clientDao =
-                    com.fixlist.data.database.AppDatabase.getInstance(requireContext()).clientDao();
+                    com.fixlist.data.database.AppDatabase.getInstance(appCtx).clientDao();
             Client client = clientDao.findByPhone(phone.trim());
             if (client == null) return; // клиент должен был уже быть создан при сохранении заказа
 
@@ -1226,7 +1237,7 @@ public class OrdersFragment extends Fragment {
             boolean extraPhonesChanged = !new java.util.HashSet<>(extraPhonesBefore).equals(new java.util.HashSet<>(extraPhones));
             boolean consentChanged = consentBefore != consentObtained;
             if (extraPhonesChanged || consentChanged) {
-                HistoryLogger.logClientEdited(requireContext(), client.getName());
+                HistoryLogger.logClientEdited(appCtx, client.getName());
             }
         }).start();
     }
@@ -1335,11 +1346,13 @@ public class OrdersFragment extends Fragment {
             // клиента этого заказа, чтобы их можно было сразу видеть/править здесь.
             String existingPhone = order.getClientPhone();
             if (existingPhone != null && !existingPhone.trim().isEmpty()) {
+                final Context appCtx = requireContext().getApplicationContext();
                 new Thread(() -> {
                     Client existing = com.fixlist.data.database.AppDatabase
-                            .getInstance(requireContext()).clientDao().findByPhone(existingPhone.trim());
+                            .getInstance(appCtx).clientDao().findByPhone(existingPhone.trim());
                     if (existing == null || !isAdded()) return;
                     requireActivity().runOnUiThread(() -> {
+                        if (!isAdded()) return;
                         containerExtraPhonesOrder.removeAllViews();
                         for (String extra : existing.getExtraPhonesList()) {
                             com.fixlist.utils.ClientFormHelper.addExtraPhoneRow(requireContext(), containerExtraPhonesOrder, extra);

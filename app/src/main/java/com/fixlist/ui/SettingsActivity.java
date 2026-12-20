@@ -859,6 +859,22 @@ public class SettingsActivity extends AppCompatActivity {
         dialog.setCustomTitle(createDialogTitleWithClose(getString(R.string.settings_payout_rules), dialog));
 
         btnSave.setOnClickListener(v -> {
+            com.fixlist.utils.PayoutCalculator.RoleConfig ownerCfg = owner.parseStrict(this);
+            com.fixlist.utils.PayoutCalculator.RoleConfig receiverCfg = receiver.parseStrict(this);
+            com.fixlist.utils.PayoutCalculator.RoleConfig executorCfg = executor.parseStrict(this);
+            if (ownerCfg == null || receiverCfg == null || executorCfg == null) {
+                return;
+            }
+            com.fixlist.utils.PayoutCalculator.ValidationError err =
+                    com.fixlist.utils.PayoutCalculator.validate(ownerCfg, receiverCfg, executorCfg);
+            if (err == com.fixlist.utils.PayoutCalculator.ValidationError.WORKER_PERCENT_EXCEEDS_100) {
+                Toast.makeText(this, R.string.payout_error_percent_sum, Toast.LENGTH_LONG).show();
+                return;
+            } else if (err != com.fixlist.utils.PayoutCalculator.ValidationError.OK) {
+                Toast.makeText(this, R.string.payout_error_invalid_number, Toast.LENGTH_SHORT).show();
+                return;
+            }
+
             owner.saveTo(prefs);
             receiver.saveTo(prefs);
             executor.saveTo(prefs);
@@ -1062,6 +1078,41 @@ public class SettingsActivity extends AppCompatActivity {
             this.modeKey = modeKey;
             this.amountKey = amountKey;
             this.amountDefault = amountDefault;
+        }
+
+        /** Строгий разбор значения перед сохранением: при ошибке ставит подсказку под полем и возвращает null. */
+        @Nullable
+        com.fixlist.utils.PayoutCalculator.RoleConfig parseStrict(android.content.Context ctx) {
+            edit.setError(null);
+            boolean fixedMode = modeSwitch.isChecked();
+            String text = edit.getText().toString().trim().replace(',', '.');
+            if (fixedMode) {
+                if (text.isEmpty()) return com.fixlist.utils.PayoutCalculator.RoleConfig.fixed(0);
+                try {
+                    double amount = Double.parseDouble(text);
+                    if (Double.isNaN(amount) || Double.isInfinite(amount) || amount < 0) {
+                        edit.setError(ctx.getString(R.string.payout_error_negative_amount));
+                        return null;
+                    }
+                    return com.fixlist.utils.PayoutCalculator.RoleConfig.fixed(amount);
+                } catch (NumberFormatException e) {
+                    edit.setError(ctx.getString(R.string.payout_error_invalid_number));
+                    return null;
+                }
+            } else {
+                if (text.isEmpty()) return com.fixlist.utils.PayoutCalculator.RoleConfig.percent(0);
+                try {
+                    int percent = Integer.parseInt(text);
+                    if (percent < 0 || percent > 100) {
+                        edit.setError(ctx.getString(R.string.payout_error_percent_range));
+                        return null;
+                    }
+                    return com.fixlist.utils.PayoutCalculator.RoleConfig.percent(percent);
+                } catch (NumberFormatException e) {
+                    edit.setError(ctx.getString(R.string.payout_error_percent_range));
+                    return null;
+                }
+            }
         }
 
         /** Текущее (ещё не обязательно сохранённое) состояние поля в виде конфигурации роли. */

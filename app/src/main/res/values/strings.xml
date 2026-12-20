@@ -46,7 +46,7 @@
     <string name="update_dialog_message_plain">Вышла новая версия приложения.</string>
     <string name="update_dialog_button">Обновить</string>
     <string name="settings_overwrite_title">Подтверждение</string>
-    <string name="settings_overwrite_message">Это заменит все локальные данные (склад, клиенты, заказы) и не может быть отменено. Продолжить?</string>
+    <string name="settings_overwrite_message">Это заменит все локальные данные (склад, клиенты, заказы) и удалит локальные фотографии на устройстве (в резервную копию фото не входят). Действие нельзя отменить. Продолжить?</string>
     <string name="settings_overwrite_continue">Продолжить</string>
     <string name="action_edit">Редактировать</string>
     <string name="action_call">Позвонить</string>
@@ -135,6 +135,10 @@
     <string name="premium_feature_unavailable">Функция недоступна</string>
     <string name="premium_account_required">Требуется аккаунт</string>
     <string name="payout_saved">Настройки выплат сохранены</string>
+    <string name="payout_error_invalid_number">Введите корректное число</string>
+    <string name="payout_error_percent_range">Укажите целое число от 0 до 100</string>
+    <string name="payout_error_negative_amount">Сумма не может быть отрицательной</string>
+    <string name="payout_error_percent_sum">Сумма процентов принявшего и исполнителя не должна превышать 100%</string>
     <string name="payout_example_show">▾ Показать пример расчёта</string>
     <string name="payout_example_hide">▴ Скрыть пример расчёта</string>
     <string name="employees_status_empty">Не добавлены</string>

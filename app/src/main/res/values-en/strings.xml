@@ -46,7 +46,7 @@
     <string name="update_dialog_message_plain">A new app version is available.</string>
     <string name="update_dialog_button">Update</string>
     <string name="settings_overwrite_title">Confirm</string>
-    <string name="settings_overwrite_message">This will replace all local data (warehouse, clients, orders) and cannot be undone. Continue?</string>
+    <string name="settings_overwrite_message">This will replace all local data (warehouse, clients, orders) and delete local photos on this device (backups do not include photos). This cannot be undone. Continue?</string>
     <string name="settings_overwrite_continue">Continue</string>
     <string name="action_edit">Edit</string>
     <string name="action_call">Call</string>
@@ -135,6 +135,10 @@
     <string name="premium_feature_unavailable">Feature unavailable</string>
     <string name="premium_account_required">Account required</string>
     <string name="payout_saved">Payout settings saved</string>
+    <string name="payout_error_invalid_number">Enter a valid number</string>
+    <string name="payout_error_percent_range">Enter a whole number from 0 to 100</string>
+    <string name="payout_error_negative_amount">Amount cannot be negative</string>
+    <string name="payout_error_percent_sum">Receiver and executor percentages must not exceed 100%</string>
     <string name="payout_example_show">▾ Show calculation example</string>
     <string name="payout_example_hide">▴ Hide calculation example</string>
     <string name="employees_status_empty">None added</string>
