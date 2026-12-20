@@ -17,11 +17,15 @@ import com.fixlist.data.database.dao.ClientDao;
 import com.fixlist.data.database.dao.HistoryLogDao;
 import com.fixlist.data.database.dao.OrderDao;
 import com.fixlist.data.database.dao.PartDao;
+import com.fixlist.data.database.dao.StockMovementDao;
+import com.fixlist.data.database.dao.SyncTombstoneDao;
 import com.fixlist.data.database.entity.Client;
 import com.fixlist.data.database.entity.HistoryLog;
 import com.fixlist.data.database.entity.Order;
 import com.fixlist.data.database.entity.OrderItem;
 import com.fixlist.data.database.entity.Part;
+import com.fixlist.data.database.entity.StockMovement;
+import com.fixlist.data.database.entity.SyncTombstone;
 import com.fixlist.data.database.model.OrderWithItems;
 import com.fixlist.stock.StockAdjustmentPlanner;
 import com.fixlist.stock.StockAdjustmentPlanner.PartStock;
@@ -64,6 +68,8 @@ public class OrderViewModel extends ViewModel {
     private final PartDao partDao;
     private final ClientDao clientDao;
     private final HistoryLogDao historyLogDao;
+    private final StockMovementDao stockMovementDao;
+    private final SyncTombstoneDao syncTombstoneDao;
     private final ExecutorService diskIo = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
@@ -74,6 +80,8 @@ public class OrderViewModel extends ViewModel {
         this.partDao = db.partDao();
         this.clientDao = db.clientDao();
         this.historyLogDao = db.historyLogDao();
+        this.stockMovementDao = db.stockMovementDao();
+        this.syncTombstoneDao = db.syncTombstoneDao();
     }
 
     @NonNull
@@ -216,6 +224,10 @@ public class OrderViewModel extends ViewModel {
                     int orderId = order.getId();
                     List<OrderItem> oldItems = orderDao.getOrderItemsSync(orderId);
                     applyStockPlanInTransaction(orderId, oldItems, Collections.emptyList(), author);
+                    if (order.getUuid() != null && !order.getUuid().isEmpty()) {
+                        syncTombstoneDao.insert(new SyncTombstone(
+                                SyncTombstone.TYPE_ORDER, order.getUuid(), System.currentTimeMillis()));
+                    }
                     orderDao.deleteOrderWithItems(order);
                 });
                 mainHandler.post(onUiSuccess);
@@ -244,10 +256,12 @@ public class OrderViewModel extends ViewModel {
         }
 
         Map<Integer, PartStock> stockMap = new HashMap<>();
+        Map<Integer, String> uuidByPartId = new HashMap<>();
         for (int pid : partIds) {
             Part part = partDao.getPartByIdSync(pid);
             if (part != null) {
                 stockMap.put(pid, new PartStock(part.getId(), part.getName(), part.getQuantity()));
+                if (part.getUuid() != null) uuidByPartId.put(pid, part.getUuid());
             }
         }
 
@@ -266,6 +280,13 @@ public class OrderViewModel extends ViewModel {
 
         for (StockChange change : plan.changes) {
             partDao.updateQuantity(change.partId, change.newQuantity);
+            String partUuid = uuidByPartId.get(change.partId);
+            if (partUuid != null && !partUuid.isEmpty()) {
+                String reason = change.delta < 0
+                        ? StockMovement.REASON_ORDER_DEDUCT : StockMovement.REASON_ORDER_RETURN;
+                stockMovementDao.insert(new StockMovement(
+                        partUuid, change.partId, change.delta, reason, author.id, author.name));
+            }
             String desc = change.delta < 0
                     ? appContext.getString(R.string.history_stock_order_deduct,
                             orderId, change.partName, change.oldQuantity, change.newQuantity)

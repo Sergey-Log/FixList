@@ -1320,7 +1320,18 @@ public class SettingsActivity extends AppCompatActivity {
                     // Удаляем сразу из списка и из БД — без ожидания закрытия диалога
                     employeesList.removeView(row);
                     empty.setVisibility(employeesList.getChildCount() == 0 ? View.VISIBLE : View.GONE);
-                    new Thread(() -> AppDatabase.getInstance(this).employeeDao().delete(employee)).start();
+                    final android.content.Context appCtx = getApplicationContext();
+                    new Thread(() -> {
+                        AppDatabase db = AppDatabase.getInstance(appCtx);
+                        db.runInTransaction(() -> {
+                            if (employee.getUuid() != null && !employee.getUuid().isEmpty()) {
+                                db.syncTombstoneDao().insert(new com.fixlist.data.database.entity.SyncTombstone(
+                                        com.fixlist.data.database.entity.SyncTombstone.TYPE_EMPLOYEE,
+                                        employee.getUuid(), System.currentTimeMillis()));
+                            }
+                            db.employeeDao().delete(employee);
+                        });
+                    }).start();
                     savePayoutLastChangeTime();
                     Toast.makeText(this, R.string.employee_deleted, Toast.LENGTH_SHORT).show();
                 });
@@ -1487,7 +1498,18 @@ public class SettingsActivity extends AppCompatActivity {
                 btnDelete.setOnClickListener(v -> {
                     templatesList.removeView(row);
                     empty.setVisibility(templatesList.getChildCount() == 0 ? View.VISIBLE : View.GONE);
-                    new Thread(() -> AppDatabase.getInstance(this).orderTemplateDao().delete(template)).start();
+                    final android.content.Context appCtx = getApplicationContext();
+                    new Thread(() -> {
+                        AppDatabase db = AppDatabase.getInstance(appCtx);
+                        db.runInTransaction(() -> {
+                            if (template.getUuid() != null && !template.getUuid().isEmpty()) {
+                                db.syncTombstoneDao().insert(new com.fixlist.data.database.entity.SyncTombstone(
+                                        com.fixlist.data.database.entity.SyncTombstone.TYPE_TEMPLATE,
+                                        template.getUuid(), System.currentTimeMillis()));
+                            }
+                            db.orderTemplateDao().delete(template);
+                        });
+                    }).start();
                     // Счётчик на карточке настроек обновится сам через orderTemplatesLiveData.
                     Toast.makeText(this, R.string.order_template_deleted, Toast.LENGTH_SHORT).show();
                 });
@@ -1588,6 +1610,7 @@ public class SettingsActivity extends AppCompatActivity {
                     existing.setDeviceType(device);
                     existing.setDescription(description);
                     existing.setWorkPrice(finalPrice);
+                    existing.setUpdatedAt(System.currentTimeMillis());
                     AppDatabase.getInstance(this).orderTemplateDao().update(existing);
                 } else {
                     AppDatabase.getInstance(this).orderTemplateDao()

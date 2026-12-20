@@ -23,6 +23,8 @@ public class StockReceipt {
     private long timestamp;
     private int authorId;            // 0 = владелец или автор не определён
     private String authorName;
+    private String uuid = java.util.UUID.randomUUID().toString();
+    private String partUuid;         // UUID запчасти для связи между устройствами
 
     public StockReceipt() {
         this.timestamp = System.currentTimeMillis();
@@ -54,4 +56,10 @@ public class StockReceipt {
 
     public String getAuthorName() { return authorName; }
     public void setAuthorName(String authorName) { this.authorName = authorName; }
+
+    public String getUuid() { return uuid; }
+    public void setUuid(String uuid) { this.uuid = uuid; }
+
+    public String getPartUuid() { return partUuid; }
+    public void setPartUuid(String partUuid) { this.partUuid = partUuid; }
 }

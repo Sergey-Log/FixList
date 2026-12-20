@@ -24,11 +24,16 @@ public class Client {
     private boolean consentObtained;
     /** Момент отметки согласия; null, если согласие не отмечено. */
     private Long consentDate;
+    /** Глобальный UUID записи для синхронизации между устройствами. */
+    private String uuid = java.util.UUID.randomUUID().toString();
+    /** Время последнего изменения записи (мс). */
+    private long updatedAt = System.currentTimeMillis();
 
     public static final String PHONE_SEPARATOR = ";";
 
     public Client() {
         this.createdAt = System.currentTimeMillis();
+        this.updatedAt = this.createdAt;
     }
 
     public Client(String name, String phone) {
@@ -68,6 +73,12 @@ public class Client {
 
     public Long getConsentDate() { return consentDate; }
     public void setConsentDate(Long consentDate) { this.consentDate = consentDate; }
+
+    public String getUuid() { return uuid; }
+    public void setUuid(String uuid) { this.uuid = uuid; }
+
+    public long getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(long updatedAt) { this.updatedAt = updatedAt; }
 
     /** Список дополнительных номеров (без пустых элементов). */
     public java.util.List<String> getExtraPhonesList() {

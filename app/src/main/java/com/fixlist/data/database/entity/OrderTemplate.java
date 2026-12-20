@@ -20,6 +20,8 @@ public class OrderTemplate {
     private String deviceType = "";    // Устройство/тип — подставляется в поле "Устройство"
     private String description = "";   // Подставляется в поле "Описание проблемы"
     private double workPrice;          // Подставляется в поле "Сумма за работу"
+    private String uuid = java.util.UUID.randomUUID().toString();
+    private long updatedAt = System.currentTimeMillis();
 
     public OrderTemplate() {}
 
@@ -45,4 +47,10 @@ public class OrderTemplate {
 
     public double getWorkPrice() { return workPrice; }
     public void setWorkPrice(double workPrice) { this.workPrice = workPrice; }
+
+    public String getUuid() { return uuid; }
+    public void setUuid(String uuid) { this.uuid = uuid; }
+
+    public long getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(long updatedAt) { this.updatedAt = updatedAt; }
 }

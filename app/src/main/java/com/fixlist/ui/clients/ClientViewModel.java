@@ -11,6 +11,7 @@ import androidx.lifecycle.ViewModel;
 import com.fixlist.data.database.AppDatabase;
 import com.fixlist.data.database.dao.ClientDao;
 import com.fixlist.data.database.entity.Client;
+import com.fixlist.data.database.entity.SyncTombstone;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -21,6 +22,7 @@ import java.util.concurrent.Executors;
  */
 public class ClientViewModel extends ViewModel {
 
+    private final AppDatabase db;
     private final ClientDao clientDao;
     private final ExecutorService diskIo = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -28,7 +30,7 @@ public class ClientViewModel extends ViewModel {
     private final LiveData<List<Client>> allClients;
 
     public ClientViewModel(@NonNull Context context) {
-        AppDatabase db = AppDatabase.getInstance(context.getApplicationContext());
+        this.db = AppDatabase.getInstance(context.getApplicationContext());
         this.clientDao = db.clientDao();
         this.allClients = clientDao.getAllClients();
     }
@@ -62,6 +64,7 @@ public class ClientViewModel extends ViewModel {
     public void updateClient(Client client, @NonNull Runnable onSuccess, @NonNull Runnable onError) {
         diskIo.execute(() -> {
             try {
+                client.setUpdatedAt(System.currentTimeMillis());
                 clientDao.updateClient(client);
                 mainHandler.post(onSuccess);
             } catch (Exception e) {
@@ -73,7 +76,13 @@ public class ClientViewModel extends ViewModel {
     public void deleteClient(Client client, @NonNull Runnable onSuccess, @NonNull Runnable onError) {
         diskIo.execute(() -> {
             try {
-                clientDao.deleteClient(client);
+                db.runInTransaction(() -> {
+                    if (client.getUuid() != null && !client.getUuid().isEmpty()) {
+                        db.syncTombstoneDao().insert(new SyncTombstone(
+                                SyncTombstone.TYPE_CLIENT, client.getUuid(), System.currentTimeMillis()));
+                    }
+                    clientDao.deleteClient(client);
+                });
                 mainHandler.post(onSuccess);
             } catch (Exception e) {
                 mainHandler.post(onError);

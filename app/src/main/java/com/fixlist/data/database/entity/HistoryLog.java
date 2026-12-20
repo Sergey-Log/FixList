@@ -33,6 +33,8 @@ public class HistoryLog {
     private int authorId;
     /** Имя автора на момент действия; null у записей, сделанных до появления учёта авторов. */
     private String authorName;
+    /** Глобальный UUID события журнала для объединения между устройствами. */
+    private String uuid = java.util.UUID.randomUUID().toString();
 
     public HistoryLog() {
         this.timestamp = System.currentTimeMillis();
@@ -65,4 +67,7 @@ public class HistoryLog {
 
     public String getAuthorName() { return authorName; }
     public void setAuthorName(String authorName) { this.authorName = authorName; }
+
+    public String getUuid() { return uuid; }
+    public void setUuid(String uuid) { this.uuid = uuid; }
 }

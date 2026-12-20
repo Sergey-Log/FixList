@@ -37,6 +37,8 @@ public class JsonExportHelper {
                 o.put("extraPhones", s(c.getExtraPhones()));
                 o.put("consentObtained", c.isConsentObtained());
                 o.put("consentDate", c.getConsentDate() != null ? df.format(new Date(c.getConsentDate())) : JSONObject.NULL);
+                o.put("uuid", s(c.getUuid()));
+                o.put("updatedAt", c.getUpdatedAt());
                 jC.put(o);
             }
             root.put("clients", jC);
@@ -46,7 +48,10 @@ public class JsonExportHelper {
                 JSONObject o=new JSONObject(); o.put("id",p.getId()); o.put("name",s(p.getName()));
                 o.put("article",s(p.getArticle())); o.put("quantity",p.getQuantity());
                 o.put("buyPrice",p.getBuyPrice()); o.put("sellPrice",p.getSellPrice());
-                o.put("location", s(p.getLocation())); jP.put(o);
+                o.put("location", s(p.getLocation()));
+                o.put("uuid", s(p.getUuid()));
+                o.put("updatedAt", p.getUpdatedAt());
+                jP.put(o);
             }
             root.put("parts", jP);
 
@@ -72,6 +77,8 @@ public class JsonExportHelper {
                 o.put("completedPayoutOverride", owi.order.getCompletedPayoutOverride() != null ? owi.order.getCompletedPayoutOverride() : JSONObject.NULL);
                 // Значения полей карточки заказа (JSON-строка); пусто = у заказа нет customFields.
                 o.put("customFields", s(owi.order.getCustomFields()));
+                o.put("uuid", s(owi.order.getUuid()));
+                o.put("updatedAt", owi.order.getUpdatedAt());
                 JSONArray ji=new JSONArray();
                 for (OrderItem i : owi.getItemsSafe()) {
                     JSONObject io=new JSONObject(); io.put("partId", i.getPartId()); io.put("partName",s(i.getPartName()));
@@ -90,6 +97,9 @@ public class JsonExportHelper {
                 // после восстановления PIN сотрудникам задаёт владелец.
                 o.put("permissions", e.getPermissions());
                 o.put("appAccess", e.isAppAccess());
+                o.put("uuid", s(e.getUuid()));
+                o.put("updatedAt", e.getUpdatedAt());
+                o.put("firebaseUid", s(e.getFirebaseUid()));
                 jE.put(o);
             }
             root.put("employees", jE);
@@ -98,6 +108,7 @@ public class JsonExportHelper {
             for (CashOperation c : db.cashOperationDao().getAllSync()) {
                 JSONObject o=new JSONObject(); o.put("amount",c.getAmount());
                 o.put("description",s(c.getDescription())); o.put("timestamp",c.getTimestamp()); o.put("type",c.getType());
+                o.put("uuid", s(c.getUuid())); o.put("updatedAt", c.getUpdatedAt());
                 jCash.put(o);
             }
             root.put("cash_operations", jCash);
@@ -109,6 +120,7 @@ public class JsonExportHelper {
                 o.put("quantity", r.getQuantity()); o.put("buyPrice", r.getBuyPrice());
                 o.put("avgBuyPriceAfter", r.getAvgBuyPriceAfter()); o.put("timestamp", r.getTimestamp());
                 o.put("authorId", r.getAuthorId()); o.put("authorName", s(r.getAuthorName()));
+                o.put("uuid", s(r.getUuid())); o.put("partUuid", s(r.getPartUuid()));
                 jRec.put(o);
             }
             root.put("stock_receipts", jRec);

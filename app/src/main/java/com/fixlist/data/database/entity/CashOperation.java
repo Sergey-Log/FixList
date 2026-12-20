@@ -21,9 +21,12 @@ public class CashOperation {
     private String description; // на что/кому либо источник внесения
     private long timestamp;
     private int type = TYPE_WITHDRAWAL; // TYPE_WITHDRAWAL или TYPE_DEPOSIT
+    private String uuid = java.util.UUID.randomUUID().toString();
+    private long updatedAt = System.currentTimeMillis();
 
     public CashOperation() {
         this.timestamp = System.currentTimeMillis();
+        this.updatedAt = this.timestamp;
     }
 
     public CashOperation(double amount, String description) {
@@ -51,6 +54,12 @@ public class CashOperation {
 
     public int getType() { return type; }
     public void setType(int type) { this.type = type; }
+
+    public String getUuid() { return uuid; }
+    public void setUuid(String uuid) { this.uuid = uuid; }
+
+    public long getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(long updatedAt) { this.updatedAt = updatedAt; }
 
     public boolean isDeposit() { return type == TYPE_DEPOSIT; }
 

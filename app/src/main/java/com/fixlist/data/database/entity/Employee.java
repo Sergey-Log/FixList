@@ -35,6 +35,13 @@ public class Employee {
     private String pinHash;
     private String pinSalt;
 
+    /** Глобальный UUID сотрудника для синхронизации между устройствами. */
+    private String uuid = java.util.UUID.randomUUID().toString();
+    /** Время последнего изменения записи (мс). */
+    private long updatedAt = System.currentTimeMillis();
+    /** Firebase Auth UID сотрудника после присоединения к организации (null, если ещё не привязан). */
+    private String firebaseUid;
+
     public Employee() {}
 
     public Employee(String name) {
@@ -68,4 +75,13 @@ public class Employee {
 
     public String getPinSalt() { return pinSalt; }
     public void setPinSalt(String pinSalt) { this.pinSalt = pinSalt; }
+
+    public String getUuid() { return uuid; }
+    public void setUuid(String uuid) { this.uuid = uuid; }
+
+    public long getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(long updatedAt) { this.updatedAt = updatedAt; }
+
+    public String getFirebaseUid() { return firebaseUid; }
+    public void setFirebaseUid(String firebaseUid) { this.firebaseUid = firebaseUid; }
 }

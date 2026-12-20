@@ -816,8 +816,16 @@ public class OrdersFragment extends Fragment {
             return;
         }
         final Context appCtx = requireContext().getApplicationContext();
-        new Thread(() -> com.fixlist.data.database.AppDatabase
-                .getInstance(appCtx).cashOperationDao().delete(op)).start();
+        new Thread(() -> {
+            com.fixlist.data.database.AppDatabase db = com.fixlist.data.database.AppDatabase.getInstance(appCtx);
+            db.runInTransaction(() -> {
+                if (op.getUuid() != null && !op.getUuid().isEmpty()) {
+                    db.syncTombstoneDao().insert(new com.fixlist.data.database.entity.SyncTombstone(
+                            com.fixlist.data.database.entity.SyncTombstone.TYPE_CASH, op.getUuid(), System.currentTimeMillis()));
+                }
+                db.cashOperationDao().delete(op);
+            });
+        }).start();
         com.fixlist.utils.HistoryLogger.logCashDeleted(appCtx,
                 (op.isDeposit() ? "+" : "\u2212") + String.format("%.0f ₽", op.getAmount()) + " — " + op.getDescription());
         Toast.makeText(requireContext(), R.string.cash_operation_deleted, Toast.LENGTH_SHORT).show();
@@ -1269,6 +1277,7 @@ public class OrdersFragment extends Fragment {
             } else if (!consentObtained) {
                 client.setConsentDate(null);
             }
+            client.setUpdatedAt(System.currentTimeMillis());
             clientDao.updateClient(client);
 
             // Пункт 4 (доп. правка): такая же запись в историю изменений, как при

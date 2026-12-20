@@ -153,6 +153,7 @@ public final class EmployeeAccessDialog {
             }
             employee.setAppAccess(allow[0]);
             employee.setPermissions(Permission.normalize(mask[0]));
+            employee.setUpdatedAt(System.currentTimeMillis());
             final Context app = activity.getApplicationContext();
             new Thread(() -> {
                 AppDatabase.getInstance(app).employeeDao().update(employee);

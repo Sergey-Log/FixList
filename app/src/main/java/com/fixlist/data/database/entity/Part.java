@@ -35,6 +35,12 @@ public class Part {
     /** Местоположение / точка склада, где хранится запчасть (для нескольких точек бизнеса). */
     private String location;
 
+    /** Глобальный UUID записи для синхронизации между устройствами. */
+    private String uuid = java.util.UUID.randomUUID().toString();
+
+    /** Время последнего изменения записи (мс). */
+    private long updatedAt = System.currentTimeMillis();
+
     /** Конструктор по умолчанию — требуется для Room и рефлексии. */
     public Part() {
     }
@@ -49,6 +55,8 @@ public class Part {
         this.sellPrice = source.sellPrice;
         this.photoPath = source.photoPath;
         this.location = source.location;
+        this.uuid = source.uuid;
+        this.updatedAt = source.updatedAt;
     }
 
     /**
@@ -132,6 +140,12 @@ public class Part {
     public void setLocation(String location) {
         this.location = location;
     }
+
+    public String getUuid() { return uuid; }
+    public void setUuid(String uuid) { this.uuid = uuid; }
+
+    public long getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(long updatedAt) { this.updatedAt = updatedAt; }
 
     /**
      * Прибыль с одной единицы: цена продажи минус цена закупки.

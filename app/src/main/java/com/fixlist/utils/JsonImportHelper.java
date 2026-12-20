@@ -74,6 +74,8 @@ public class JsonImportHelper {
         db.employeeDao().deleteAll();
         db.cashOperationDao().deleteAll();
         db.stockReceiptDao().deleteAll();
+        db.syncTombstoneDao().deleteAll();
+        db.stockMovementDao().deleteAll();
 
         // Сотрудники импортируются первыми и с сохранением исходных id,
         // т.к. на них ссылаются заказы (receivedByEmployeeId/completedByEmployeeId)
@@ -87,6 +89,12 @@ public class JsonImportHelper {
                 emp.setRole(o.optString("role", Employee.ROLE_EMPLOYEE));
                 emp.setPermissions(o.optInt("permissions", 0));
                 emp.setAppAccess(o.optBoolean("appAccess", false));
+                String empUuid = o.optString("uuid", "");
+                if (!empUuid.isEmpty()) emp.setUuid(empUuid);
+                long empUpd = o.optLong("updatedAt", 0);
+                if (empUpd > 0) emp.setUpdatedAt(empUpd);
+                String fbUid = o.optString("firebaseUid", "");
+                emp.setFirebaseUid(fbUid.isEmpty() ? null : fbUid);
                 db.employeeDao().insert(emp);
             }
         }
@@ -100,6 +108,10 @@ public class JsonImportHelper {
                 c.setDescription(o.optString("description", ""));
                 c.setTimestamp(o.optLong("timestamp", System.currentTimeMillis()));
                 c.setType(o.optInt("type", CashOperation.TYPE_WITHDRAWAL));
+                String cashUuid = o.optString("uuid", "");
+                if (!cashUuid.isEmpty()) c.setUuid(cashUuid);
+                long cashUpd = o.optLong("updatedAt", 0);
+                if (cashUpd > 0) c.setUpdatedAt(cashUpd);
                 db.cashOperationDao().insert(c);
             }
         }
@@ -120,6 +132,10 @@ public class JsonImportHelper {
                 c.setConsentObtained(o.optBoolean("consentObtained", false));
                 Long consentDate = parseDateOrNull(df, o.optString("consentDate", null));
                 c.setConsentDate(consentDate);
+                String clientUuid = o.optString("uuid", "");
+                if (!clientUuid.isEmpty()) c.setUuid(clientUuid);
+                long clientUpd = o.optLong("updatedAt", 0);
+                if (clientUpd > 0) c.setUpdatedAt(clientUpd);
                 db.clientDao().insertClient(c);
             }
         }
@@ -138,6 +154,10 @@ public class JsonImportHelper {
                 p.setBuyPrice(o.optDouble("buyPrice", 0));
                 p.setSellPrice(o.optDouble("sellPrice", 0));
                 p.setLocation(o.optString("location", ""));
+                String partUuid = o.optString("uuid", "");
+                if (!partUuid.isEmpty()) p.setUuid(partUuid);
+                long partUpd = o.optLong("updatedAt", 0);
+                if (partUpd > 0) p.setUpdatedAt(partUpd);
                 db.partDao().insert(p);
             }
         }
@@ -156,6 +176,10 @@ public class JsonImportHelper {
                 r.setAuthorId(o.optInt("authorId", 0));
                 String authorName = o.optString("authorName", "");
                 r.setAuthorName(authorName.isEmpty() ? null : authorName);
+                String recUuid = o.optString("uuid", "");
+                if (!recUuid.isEmpty()) r.setUuid(recUuid);
+                String recPartUuid = o.optString("partUuid", "");
+                r.setPartUuid(recPartUuid.isEmpty() ? null : recPartUuid);
                 db.stockReceiptDao().insert(r);
             }
         }
@@ -179,7 +203,10 @@ public class JsonImportHelper {
 
                 long createdAt = parseDate(df, o.optString("createdAt", null));
                 order.setCreatedAt(createdAt);
-                order.setUpdatedAt(createdAt);
+                long orderUpd = o.optLong("updatedAt", 0);
+                order.setUpdatedAt(orderUpd > 0 ? orderUpd : createdAt);
+                String orderUuid = o.optString("uuid", "");
+                if (!orderUuid.isEmpty()) order.setUuid(orderUuid);
                 order.setNotified(o.optBoolean("notified", false));
                 Long statusChangedAt = parseDateOrNull(df, o.optString("statusChangedAt", null));
                 order.setStatusChangedAt(statusChangedAt != null ? statusChangedAt : createdAt);

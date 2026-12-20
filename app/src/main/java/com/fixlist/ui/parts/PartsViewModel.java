@@ -12,7 +12,9 @@ import com.fixlist.access.AccessManager;
 import com.fixlist.access.AccessUser;
 import com.fixlist.data.database.AppDatabase;
 import com.fixlist.data.database.entity.Part;
+import com.fixlist.data.database.entity.StockMovement;
 import com.fixlist.data.database.entity.StockReceipt;
+import com.fixlist.data.database.entity.SyncTombstone;
 import com.fixlist.data.repository.FixListRepository;
 
 import java.util.List;
@@ -160,10 +162,16 @@ public class PartsViewModel extends ViewModel {
         diskIo.execute(() -> {
             try {
                 db.runInTransaction(() -> {
+                    updatedPart.setUpdatedAt(System.currentTimeMillis());
                     repository.updatePart(updatedPart);
                     if (deltaQty > 0) {
                         StockReceipt receipt = buildReceipt(updatedPart, deltaQty, incomingBuyPrice, author);
                         db.stockReceiptDao().insert(receipt);
+                        if (updatedPart.getUuid() != null && !updatedPart.getUuid().isEmpty()) {
+                            db.stockMovementDao().insert(new StockMovement(
+                                    updatedPart.getUuid(), updatedPart.getId(), deltaQty,
+                                    StockMovement.REASON_STOCK_IN, author.id, author.name));
+                        }
                     }
                 });
                 mainHandler.post(onSuccess);
@@ -177,6 +185,7 @@ public class PartsViewModel extends ViewModel {
     private static StockReceipt buildReceipt(@NonNull Part part, int quantity, double buyPrice, @NonNull AccessUser author) {
         StockReceipt receipt = new StockReceipt();
         receipt.setPartId(part.getId());
+        receipt.setPartUuid(part.getUuid());
         receipt.setPartName(part.getName());
         receipt.setQuantity(quantity);
         receipt.setBuyPrice(Math.max(0.0, buyPrice));
@@ -213,9 +222,22 @@ public class PartsViewModel extends ViewModel {
     public void updatePartAsync(@NonNull Part part,
                                 @NonNull Runnable onSuccess,
                                 @NonNull Runnable onError) {
+        final AccessUser author = AccessManager.current();
         diskIo.execute(() -> {
             try {
-                repository.updatePart(part);
+                db.runInTransaction(() -> {
+                    Part old = db.partDao().getPartByIdSync(part.getId());
+                    part.setUpdatedAt(System.currentTimeMillis());
+                    repository.updatePart(part);
+                    if (old != null && part.getUuid() != null && !part.getUuid().isEmpty()) {
+                        int delta = part.getQuantity() - old.getQuantity();
+                        if (delta != 0) {
+                            String reason = delta < 0 ? StockMovement.REASON_STOCK_OUT : StockMovement.REASON_MANUAL_EDIT;
+                            db.stockMovementDao().insert(new StockMovement(
+                                    part.getUuid(), part.getId(), delta, reason, author.id, author.name));
+                        }
+                    }
+                });
                 mainHandler.post(onSuccess);
             } catch (Exception e) {
                 mainHandler.post(onError);
@@ -231,7 +253,13 @@ public class PartsViewModel extends ViewModel {
                                 @NonNull Runnable onError) {
         diskIo.execute(() -> {
             try {
-                repository.deletePart(part);
+                db.runInTransaction(() -> {
+                    if (part.getUuid() != null && !part.getUuid().isEmpty()) {
+                        db.syncTombstoneDao().insert(new SyncTombstone(
+                                SyncTombstone.TYPE_PART, part.getUuid(), System.currentTimeMillis()));
+                    }
+                    repository.deletePart(part);
+                });
                 mainHandler.post(onSuccess);
             } catch (Exception e) {
                 mainHandler.post(onError);

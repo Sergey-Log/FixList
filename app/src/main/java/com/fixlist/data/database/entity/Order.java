@@ -28,6 +28,7 @@ public class Order {
     private Double completedPayoutOverride;  // Ручная корректировка начисления исполнителю (null = авторасчёт)
     private Long dueAt;                // Ожидаемая дата/время выдачи (null = не задано)
     private String customFields;       // Значения полей карточки заказа (JSON {"ключ":"значение"}); null у старых заказов
+    private String uuid = java.util.UUID.randomUUID().toString(); // Глобальный UUID заказа для синхронизации
 
     public Order() {}
 
@@ -53,6 +54,7 @@ public class Order {
         this.completedPayoutOverride = source.completedPayoutOverride;
         this.dueAt = source.dueAt;
         this.customFields = source.customFields;
+        this.uuid = source.uuid;
     }
 
     public Order(String clientName, String clientPhone, String deviceInfo, String problem) {
@@ -175,6 +177,9 @@ public class Order {
 
     public String getCustomFields() { return customFields; }
     public void setCustomFields(String customFields) { this.customFields = customFields; }
+
+    public String getUuid() { return uuid; }
+    public void setUuid(String uuid) { this.uuid = uuid; }
 
     public static String getStatusText(android.content.Context ctx, int status) {
         switch (status) {

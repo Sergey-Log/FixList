@@ -15,7 +15,9 @@ import com.fixlist.data.database.dao.HistoryLogDao;
 import com.fixlist.data.database.dao.OrderDao;
 import com.fixlist.data.database.dao.OrderTemplateDao;
 import com.fixlist.data.database.dao.PartDao;
+import com.fixlist.data.database.dao.StockMovementDao;
 import com.fixlist.data.database.dao.StockReceiptDao;
+import com.fixlist.data.database.dao.SyncTombstoneDao;
 import com.fixlist.data.database.entity.CashOperation;
 import com.fixlist.data.database.entity.Employee;
 import com.fixlist.data.database.entity.Client;
@@ -24,11 +26,15 @@ import com.fixlist.data.database.entity.Order;
 import com.fixlist.data.database.entity.OrderItem;
 import com.fixlist.data.database.entity.OrderTemplate;
 import com.fixlist.data.database.entity.Part;
+import com.fixlist.data.database.entity.StockMovement;
 import com.fixlist.data.database.entity.StockReceipt;
+import com.fixlist.data.database.entity.SyncTombstone;
 
 @Database(
-        entities = { Part.class, Order.class, OrderItem.class, Client.class, HistoryLog.class, CashOperation.class, Employee.class, OrderTemplate.class, StockReceipt.class },
-        version = 19,
+        entities = { Part.class, Order.class, OrderItem.class, Client.class, HistoryLog.class,
+                CashOperation.class, Employee.class, OrderTemplate.class, StockReceipt.class,
+                SyncTombstone.class, StockMovement.class },
+        version = 20,
         exportSchema = false
 )
 public abstract class AppDatabase extends RoomDatabase {
@@ -44,6 +50,8 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract EmployeeDao employeeDao();
     public abstract OrderTemplateDao orderTemplateDao();
     public abstract StockReceiptDao stockReceiptDao();
+    public abstract SyncTombstoneDao syncTombstoneDao();
+    public abstract StockMovementDao stockMovementDao();
 
     static final Migration MIGRATION_1_2 = new Migration(1, 2) {
         @Override public void migrate(@NonNull SupportSQLiteDatabase db) {
@@ -255,6 +263,67 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    static final Migration MIGRATION_19_20 = new Migration(19, 20) {
+        @Override public void migrate(@NonNull SupportSQLiteDatabase db) {
+            // Этап B: только аддитивные изменения для двусторонней синхронизации между устройствами.
+            // У каждой синхронизируемой сущности появляются глобальный uuid и время изменения updatedAt.
+            String uuidExpr = "lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || " +
+                    "substr(hex(randomblob(2)), 2) || '-' || substr('89ab', abs(random()) % 4 + 1, 1) || " +
+                    "substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6)))";
+
+            db.execSQL("ALTER TABLE `parts` ADD COLUMN `uuid` TEXT");
+            db.execSQL("ALTER TABLE `parts` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("UPDATE `parts` SET `uuid` = " + uuidExpr + ", `updatedAt` = 1 WHERE `uuid` IS NULL");
+
+            db.execSQL("ALTER TABLE `clients` ADD COLUMN `uuid` TEXT");
+            db.execSQL("ALTER TABLE `clients` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("UPDATE `clients` SET `uuid` = " + uuidExpr + ", `updatedAt` = CASE WHEN `createdAt` > 0 THEN `createdAt` ELSE 1 END WHERE `uuid` IS NULL");
+
+            db.execSQL("ALTER TABLE `employees` ADD COLUMN `uuid` TEXT");
+            db.execSQL("ALTER TABLE `employees` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE `employees` ADD COLUMN `firebaseUid` TEXT");
+            db.execSQL("UPDATE `employees` SET `uuid` = " + uuidExpr + ", `updatedAt` = 1 WHERE `uuid` IS NULL");
+
+            db.execSQL("ALTER TABLE `orders` ADD COLUMN `uuid` TEXT");
+            db.execSQL("UPDATE `orders` SET `uuid` = " + uuidExpr + " WHERE `uuid` IS NULL");
+
+            db.execSQL("ALTER TABLE `cash_operations` ADD COLUMN `uuid` TEXT");
+            db.execSQL("ALTER TABLE `cash_operations` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("UPDATE `cash_operations` SET `uuid` = " + uuidExpr + ", `updatedAt` = CASE WHEN `timestamp` > 0 THEN `timestamp` ELSE 1 END WHERE `uuid` IS NULL");
+
+            db.execSQL("ALTER TABLE `history_log` ADD COLUMN `uuid` TEXT");
+            db.execSQL("UPDATE `history_log` SET `uuid` = " + uuidExpr + " WHERE `uuid` IS NULL");
+
+            db.execSQL("ALTER TABLE `stock_receipts` ADD COLUMN `uuid` TEXT");
+            db.execSQL("ALTER TABLE `stock_receipts` ADD COLUMN `partUuid` TEXT");
+            db.execSQL("UPDATE `stock_receipts` SET `uuid` = " + uuidExpr + " WHERE `uuid` IS NULL");
+            db.execSQL("UPDATE `stock_receipts` SET `partUuid` = (SELECT `uuid` FROM `parts` WHERE `parts`.`id` = `stock_receipts`.`partId`)");
+
+            db.execSQL("ALTER TABLE `order_templates` ADD COLUMN `uuid` TEXT");
+            db.execSQL("ALTER TABLE `order_templates` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("UPDATE `order_templates` SET `uuid` = " + uuidExpr + ", `updatedAt` = 1 WHERE `uuid` IS NULL");
+
+            // Пометки об удалении записей для распространения удалений при слиянии.
+            db.execSQL("CREATE TABLE IF NOT EXISTS `sync_tombstones` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`entityType` TEXT NOT NULL, " +
+                    "`entityUuid` TEXT NOT NULL, " +
+                    "`deletedAt` INTEGER NOT NULL)");
+
+            // Журнал дельт остатков склада для сходящегося слияния между несколькими телефонами.
+            db.execSQL("CREATE TABLE IF NOT EXISTS `stock_movements` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`uuid` TEXT NOT NULL, " +
+                    "`partUuid` TEXT NOT NULL, " +
+                    "`partId` INTEGER NOT NULL, " +
+                    "`delta` INTEGER NOT NULL, " +
+                    "`reason` TEXT, " +
+                    "`timestamp` INTEGER NOT NULL, " +
+                    "`authorId` INTEGER NOT NULL, " +
+                    "`authorName` TEXT)");
+        }
+    };
+
     @NonNull
     public static AppDatabase getInstance(@NonNull Context context) {
         if (INSTANCE == null) {
@@ -283,7 +352,8 @@ public abstract class AppDatabase extends RoomDatabase {
                                     MIGRATION_15_16,
                                     MIGRATION_16_17,
                                     MIGRATION_17_18,
-                                    MIGRATION_18_19
+                                    MIGRATION_18_19,
+                                    MIGRATION_19_20
                             )
                             .build();
                 }
