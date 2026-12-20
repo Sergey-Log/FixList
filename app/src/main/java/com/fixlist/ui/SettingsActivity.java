@@ -31,6 +31,9 @@ import com.fixlist.R;
 import com.fixlist.access.AccessManager;
 import com.fixlist.data.database.AppDatabase;
 import com.fixlist.data.database.entity.Employee;
+import com.fixlist.sync.OrgManager;
+import com.fixlist.sync.OrgStore;
+import com.fixlist.sync.OrgSyncManager;
 import com.fixlist.utils.FirebaseAuthHelper;
 import com.fixlist.utils.FirebaseDataSync;
 import com.fixlist.utils.FirebaseProfileSync;
@@ -132,6 +135,7 @@ public class SettingsActivity extends AppCompatActivity {
         setupBackup();
         setupEmployees();
         setupPayoutSettings();
+        setupOrganizationCard();
         setupAbout();
 
         applyOwnerOnlyVisibility();
@@ -139,18 +143,149 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     /**
-     * Для не-владельца скрываем разделы аккаунта, бизнеса (тип, сотрудники, выплаты, шаблоны,
-     * редактор профиля, PIN) и резервного копирования (JSON и синхронизация).
-     * Тема, язык, «О приложении» и политика конфиденциальности остаются доступными всем.
+     * Для не-владельца скрываем разделы бизнеса (тип, сотрудники, выплаты, шаблоны,
+     * редактор профиля, PIN) и ручного резервного копирования.
+     * Облачный сотрудник (на своём телефоне) видит «Аккаунт» и «Команда и синхронизация»,
+     * чтобы синхронизироваться по кнопке и при желании выйти из организации.
      */
     private void applyOwnerOnlyVisibility() {
-        int ownerVis = AccessManager.isOwner() ? View.VISIBLE : View.GONE;
+        boolean isOwner = AccessManager.isOwner();
+        boolean isCloudEmployee = OrgStore.isCloudEmployee(getSharedPreferences(PREFS, MODE_PRIVATE));
+        int ownerVis = isOwner ? View.VISIBLE : View.GONE;
+        int authAndOrgVis = (isOwner || isCloudEmployee) ? View.VISIBLE : View.GONE;
+
         View cardAuth = findViewById(R.id.card_settings_auth);
-        if (cardAuth != null) cardAuth.setVisibility(ownerVis);
+        if (cardAuth != null) cardAuth.setVisibility(authAndOrgVis);
+        View cardOrg = findViewById(R.id.card_settings_org);
+        if (cardOrg != null) cardOrg.setVisibility(authAndOrgVis);
         View cardBusiness = findViewById(R.id.card_settings_business);
         if (cardBusiness != null) cardBusiness.setVisibility(ownerVis);
         View cardBackup = findViewById(R.id.card_settings_backup);
         if (cardBackup != null) cardBackup.setVisibility(ownerVis);
+    }
+
+    private void setupOrganizationCard() {
+        TextView textOrgStatus = findViewById(R.id.text_org_status);
+        MaterialButton btnSyncMerge = findViewById(R.id.btn_sync_merge);
+        MaterialButton btnJoinOrg = findViewById(R.id.btn_join_org);
+        MaterialButton btnLeaveOrg = findViewById(R.id.btn_leave_org);
+        if (textOrgStatus == null || btnSyncMerge == null || btnJoinOrg == null || btnLeaveOrg == null) return;
+
+        Runnable refreshOrgUi = () -> {
+            OrgStore.Membership m = OrgStore.load(getSharedPreferences(PREFS, MODE_PRIVATE));
+            if (m.isCloudEmployee()) {
+                textOrgStatus.setText(getString(R.string.org_status_employee, m.orgName.isEmpty() ? m.orgId : m.orgName));
+                btnJoinOrg.setVisibility(View.GONE);
+                btnLeaveOrg.setVisibility(View.VISIBLE);
+            } else if (m.isOwner()) {
+                textOrgStatus.setText(getString(R.string.org_status_owner, m.orgName.isEmpty() ? m.orgId : m.orgName));
+                btnJoinOrg.setVisibility(View.VISIBLE);
+                btnLeaveOrg.setVisibility(View.GONE);
+            } else {
+                textOrgStatus.setText(R.string.org_status_personal);
+                btnJoinOrg.setVisibility(View.VISIBLE);
+                btnLeaveOrg.setVisibility(View.GONE);
+            }
+            applyOwnerOnlyVisibility();
+        };
+        refreshOrgUi.run();
+
+        btnSyncMerge.setOnClickListener(v -> {
+            btnSyncMerge.setEnabled(false);
+            btnSyncMerge.setText(R.string.org_sync_in_progress);
+            OrgSyncManager.syncNow(this, new OrgSyncManager.SyncCallback() {
+                @Override
+                public void onSuccess(@NonNull String summary) {
+                    if (isFinishing() || isDestroyed()) return;
+                    btnSyncMerge.setEnabled(true);
+                    btnSyncMerge.setText(R.string.org_sync_button);
+                    updateLastSyncLabel();
+                    refreshOrgUi.run();
+                    Toast.makeText(SettingsActivity.this, summary, Toast.LENGTH_LONG).show();
+                }
+
+                @Override
+                public void onError(@NonNull String message) {
+                    if (isFinishing() || isDestroyed()) return;
+                    btnSyncMerge.setEnabled(true);
+                    btnSyncMerge.setText(R.string.org_sync_button);
+                    Toast.makeText(SettingsActivity.this, message, Toast.LENGTH_LONG).show();
+                }
+            });
+        });
+
+        btnJoinOrg.setOnClickListener(v -> {
+            if (authHelper.getCurrentUser() == null) {
+                Toast.makeText(this, R.string.org_need_cloud_login, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            int pad = (int) (20 * getResources().getDisplayMetrics().density);
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(pad, pad / 2, pad, 0);
+
+            EditText editCode = new EditText(this);
+            editCode.setHint(R.string.org_join_code_hint);
+            editCode.setSingleLine(true);
+            editCode.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+            box.addView(editCode);
+
+            AlertDialog joinDialog = new AlertDialog.Builder(this)
+                    .setTitle(R.string.org_join_dialog_title)
+                    .setView(box)
+                    .setPositiveButton(R.string.org_join_button, null)
+                    .setNegativeButton(R.string.action_cancel, null)
+                    .create();
+            joinDialog.show();
+            joinDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(btn -> {
+                String code = editCode.getText().toString().trim();
+                btn.setEnabled(false);
+                OrgManager.joinByInviteCode(this, code, new OrgManager.JoinCallback() {
+                    @Override
+                    public void onJoined(@NonNull String orgName, @NonNull String employeeName) {
+                        if (isFinishing() || isDestroyed()) return;
+                        joinDialog.dismiss();
+                        Toast.makeText(SettingsActivity.this,
+                                getString(R.string.org_joined_success, orgName, employeeName),
+                                Toast.LENGTH_LONG).show();
+                        refreshOrgUi.run();
+                        // Сразу подтягиваем общие данные организации после присоединения
+                        OrgSyncManager.syncNow(SettingsActivity.this, new OrgSyncManager.SyncCallback() {
+                            @Override
+                            public void onSuccess(@NonNull String summary) {
+                                if (isFinishing() || isDestroyed()) return;
+                                Toast.makeText(SettingsActivity.this, summary, Toast.LENGTH_SHORT).show();
+                                finish();
+                            }
+
+                            @Override
+                            public void onError(@NonNull String message) {
+                                if (isFinishing() || isDestroyed()) return;
+                                Toast.makeText(SettingsActivity.this, message, Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onError(@NonNull String message) {
+                        if (isFinishing() || isDestroyed()) return;
+                        btn.setEnabled(true);
+                        Toast.makeText(SettingsActivity.this, message, Toast.LENGTH_LONG).show();
+                    }
+                });
+            });
+        });
+
+        btnLeaveOrg.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle(R.string.org_leave_confirm_title)
+                .setMessage(R.string.org_leave_confirm_message)
+                .setPositiveButton(R.string.org_leave_button, (d, w) -> {
+                    OrgManager.leaveOrg(this);
+                    Toast.makeText(this, R.string.org_left_done, Toast.LENGTH_SHORT).show();
+                    finish();
+                })
+                .setNegativeButton(R.string.action_cancel, null)
+                .show());
     }
 
     private void initAuthViews() {
@@ -479,8 +614,14 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void signOut() {
+        boolean wasCloudEmployee = OrgStore.isCloudEmployee(getSharedPreferences(PREFS, MODE_PRIVATE));
         authHelper.signOut();
+        OrgStore.clear(getSharedPreferences(PREFS, MODE_PRIVATE));
+        if (wasCloudEmployee) {
+            AccessManager.reset();
+        }
         updateAuthUI();
+        setupOrganizationCard();
         Toast.makeText(this, R.string.auth_logout, Toast.LENGTH_SHORT).show();
     }
 

@@ -689,4 +689,35 @@
     <string name="parts_filter_low">Мало (≤2)</string>
     <string name="parts_filter_out">Нет (0)</string>
     <string name="parts_out_of_stock_suffix"> (нет в наличии)</string>
+
+    <!-- Организация и двусторонняя синхронизация (Этап B) -->
+    <string name="org_card_title">Команда и синхронизация</string>
+    <string name="org_status_personal">Личный режим (владелец)</string>
+    <string name="org_status_owner">Организация: %1$s (владелец)</string>
+    <string name="org_status_employee">Сотрудник в: %1$s</string>
+    <string name="org_sync_button">Синхронизировать</string>
+    <string name="org_sync_in_progress">Синхронизация…</string>
+    <string name="org_sync_done">Синхронизация завершена (обновлено записей: %1$d)</string>
+    <string name="org_join_button">Присоединиться по коду</string>
+    <string name="org_leave_button">Выйти из организации</string>
+    <string name="org_leave_confirm_title">Выйти из организации?</string>
+    <string name="org_leave_confirm_message">Устройство будет отвязано от общей организации. Чтобы подключиться снова, понадобится новый код приглашения от владельца.</string>
+    <string name="org_left_done">Вы вышли из организации</string>
+    <string name="org_join_dialog_title">Присоединиться к организации</string>
+    <string name="org_join_code_hint">Код приглашения (XXXX-XXXX)</string>
+    <string name="org_joined_success">Вы присоединились к «%1$s» (%2$s). Запускаю синхронизацию…</string>
+    <string name="org_need_cloud_login">Сначала войдите в облачный аккаунт в Настройках</string>
+    <string name="org_invite_button">Код приглашения для телефона</string>
+    <string name="org_employee_linked">Привязан к отдельному телефону</string>
+    <string name="org_invite_dialog_title">Код приглашения</string>
+    <string name="org_invite_dialog_message">Передайте этот код сотруднику %1$s:\n\n%2$s\n\nСотрудник должен войти в свой аккаунт FixList на своём телефоне → Настройки → «Присоединиться по коду». Код действует 7 дней и используется один раз.</string>
+    <string name="org_invite_copy">Скопировать</string>
+    <string name="org_invite_share">Поделиться</string>
+    <string name="org_invite_copied">Код скопирован</string>
+    <string name="org_invite_invalid">Введите 8-символьный код приглашения</string>
+    <string name="org_invite_not_found">Код приглашения не найден</string>
+    <string name="org_invite_expired">Срок действия кода истёк</string>
+    <string name="org_invite_already_used">Этот код уже использован</string>
+    <string name="org_invite_own_org">Нельзя присоединиться к собственной организации</string>
+    <string name="org_access_revoked">Доступ к организации отключён владельцем</string>
 </resources>

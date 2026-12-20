@@ -689,4 +689,35 @@
     <string name="parts_filter_low">Low (≤2)</string>
     <string name="parts_filter_out">Out (0)</string>
     <string name="parts_out_of_stock_suffix"> (out of stock)</string>
+
+    <!-- Organization and two-way sync (Stage B) -->
+    <string name="org_card_title">Team &amp; Sync</string>
+    <string name="org_status_personal">Personal mode (owner)</string>
+    <string name="org_status_owner">Organization: %1$s (owner)</string>
+    <string name="org_status_employee">Employee in: %1$s</string>
+    <string name="org_sync_button">Sync now</string>
+    <string name="org_sync_in_progress">Syncing…</string>
+    <string name="org_sync_done">Sync complete (records updated: %1$d)</string>
+    <string name="org_join_button">Join by invite code</string>
+    <string name="org_leave_button">Leave organization</string>
+    <string name="org_leave_confirm_title">Leave organization?</string>
+    <string name="org_leave_confirm_message">This device will be unlinked from the shared organization. You will need a new invite code from the owner to rejoin.</string>
+    <string name="org_left_done">Left the organization</string>
+    <string name="org_join_dialog_title">Join organization</string>
+    <string name="org_join_code_hint">Invite code (XXXX-XXXX)</string>
+    <string name="org_joined_success">Joined \"%1$s\" (%2$s). Starting sync…</string>
+    <string name="org_need_cloud_login">Sign in to a cloud account in Settings first</string>
+    <string name="org_invite_button">Invite code for phone</string>
+    <string name="org_employee_linked">Linked to a personal phone</string>
+    <string name="org_invite_dialog_title">Invite code</string>
+    <string name="org_invite_dialog_message">Share this code with %1$s:\n\n%2$s\n\nThe employee should sign in to their own FixList account on their phone → Settings → \"Join by invite code\". Valid for 7 days, single use.</string>
+    <string name="org_invite_copy">Copy</string>
+    <string name="org_invite_share">Share</string>
+    <string name="org_invite_copied">Code copied</string>
+    <string name="org_invite_invalid">Enter an 8-character invite code</string>
+    <string name="org_invite_not_found">Invite code not found</string>
+    <string name="org_invite_expired">Invite code has expired</string>
+    <string name="org_invite_already_used">This invite code was already used</string>
+    <string name="org_invite_own_org">Cannot join your own organization</string>
+    <string name="org_access_revoked">Access to the organization was revoked by the owner</string>
 </resources>

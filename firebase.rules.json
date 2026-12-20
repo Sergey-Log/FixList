@@ -1,0 +1,76 @@
+{
+  "rules": {
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid",
+        "account": {
+          "blocked": {
+            ".read": "auth != null && auth.uid == $uid",
+            ".write": false
+          }
+        }
+      }
+    },
+    "orgs": {
+      "$orgId": {
+        ".read": "auth != null && (auth.uid == $orgId || root.child('orgs').child($orgId).child('members').child(auth.uid).child('active').val() === true)",
+        "meta": {
+          ".write": "auth != null && auth.uid == $orgId"
+        },
+        "settings": {
+          ".write": "auth != null && auth.uid == $orgId"
+        },
+        "businessProfiles": {
+          ".write": "auth != null && auth.uid == $orgId"
+        },
+        "members": {
+          "$memberUid": {
+            ".write": "auth != null && (auth.uid == $orgId || (auth.uid == $memberUid && !data.exists() && newData.child('role').val() === 'employee' && newData.child('inviteCode').isString() && root.child('invites').child(newData.child('inviteCode').val()).child('orgId').val() === $orgId && root.child('invites').child(newData.child('inviteCode').val()).child('expiresAt').val() > now && !root.child('invites').child(newData.child('inviteCode').val()).child('usedByUid').exists()))"
+          }
+        },
+        "data": {
+          "employees": {
+            ".write": "auth != null && auth.uid == $orgId"
+          },
+          "order_templates": {
+            ".write": "auth != null && auth.uid == $orgId"
+          },
+          "orders": {
+            ".write": "auth != null && (auth.uid == $orgId || root.child('orgs').child($orgId).child('members').child(auth.uid).child('active').val() === true)"
+          },
+          "parts": {
+            ".write": "auth != null && (auth.uid == $orgId || root.child('orgs').child($orgId).child('members').child(auth.uid).child('active').val() === true)"
+          },
+          "clients": {
+            ".write": "auth != null && (auth.uid == $orgId || root.child('orgs').child($orgId).child('members').child(auth.uid).child('active').val() === true)"
+          },
+          "cash_operations": {
+            ".write": "auth != null && (auth.uid == $orgId || root.child('orgs').child($orgId).child('members').child(auth.uid).child('active').val() === true)"
+          },
+          "history_log": {
+            ".write": "auth != null && (auth.uid == $orgId || root.child('orgs').child($orgId).child('members').child(auth.uid).child('active').val() === true)"
+          },
+          "stock_receipts": {
+            ".write": "auth != null && (auth.uid == $orgId || root.child('orgs').child($orgId).child('members').child(auth.uid).child('active').val() === true)"
+          },
+          "stock_movements": {
+            ".write": "auth != null && (auth.uid == $orgId || root.child('orgs').child($orgId).child('members').child(auth.uid).child('active').val() === true)"
+          },
+          "tombstones": {
+            ".write": "auth != null && (auth.uid == $orgId || root.child('orgs').child($orgId).child('members').child(auth.uid).child('active').val() === true)"
+          }
+        }
+      }
+    },
+    "invites": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid) || data.child('ownerUid').val() === auth.uid)",
+        "usedByUid": {
+          ".write": "auth != null && !data.exists() && newData.val() === auth.uid"
+        }
+      }
+    }
+  }
+}

@@ -7,16 +7,16 @@ import java.util.Map;
 import java.util.Set;
 
 /** Хранилище настроек в памяти для тестов вместо настоящих SharedPreferences. */
-final class FakePrefs implements SharedPreferences {
-    final Map<String, Object> data = new HashMap<>();
+public final class FakePrefs implements SharedPreferences {
+    public final Map<String, Object> data = new HashMap<>();
 
     @Override public Map<String, ?> getAll() { return new HashMap<>(data); }
     @Override public String getString(String k, String d) { return data.containsKey(k) ? (String) data.get(k) : d; }
     @Override public Set<String> getStringSet(String k, Set<String> d) { return d; }
     @Override public int getInt(String k, int d) { return data.containsKey(k) ? (Integer) data.get(k) : d; }
-    @Override public long getLong(String k, long d) { return d; }
-    @Override public float getFloat(String k, float d) { return d; }
-    @Override public boolean getBoolean(String k, boolean d) { return d; }
+    @Override public long getLong(String k, long d) { return data.containsKey(k) ? (Long) data.get(k) : d; }
+    @Override public float getFloat(String k, float d) { return data.containsKey(k) ? (Float) data.get(k) : d; }
+    @Override public boolean getBoolean(String k, boolean d) { return data.containsKey(k) ? (Boolean) data.get(k) : d; }
     @Override public boolean contains(String k) { return data.containsKey(k); }
     @Override public Editor edit() { return new FakeEditor(this); }
     @Override public void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) {}

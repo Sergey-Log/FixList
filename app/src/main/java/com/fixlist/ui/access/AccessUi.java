@@ -25,6 +25,7 @@ import com.fixlist.access.EmployeePins;
 import com.fixlist.access.OwnerPinStore;
 import com.fixlist.access.PinHasher;
 import com.fixlist.access.SessionStore;
+import com.fixlist.sync.OrgStore;
 import com.fixlist.data.database.AppDatabase;
 import com.fixlist.data.database.entity.Employee;
 import com.fixlist.profile.ProfileStore;
@@ -114,6 +115,16 @@ public final class AccessUi {
             return;
         }
         loadState(activity, (employees, ownerHasPin) -> {
+            SharedPreferences p = prefs(activity);
+            if (OrgStore.isCloudEmployee(p)) {
+                // Телефон привязан к организации как сотрудник: всегда применяем синхронизированные права.
+                AccessUser cloudUser = OrgStore.resolveCloudEmployeeUser(p, employees);
+                if (cloudUser != null) {
+                    AccessManager.setCurrent(cloudUser);
+                    onReady.run();
+                    return;
+                }
+            }
             if (!AccessPolicy.isLoginRequired(ownerHasPin, employees)) {
                 // Один пользователь без PIN: имя не задаётся, и записи журнала остаются без подписи автора.
                 AccessManager.setCurrent(AccessUser.owner(null));
@@ -121,14 +132,13 @@ public final class AccessUi {
             } else if (AccessPolicy.needsOwnerPinSetup(ownerHasPin, employees)) {
                 showSetOwnerPin(activity, PinMode.FORCED, () -> showLogin(activity, employees, false, onReady));
             } else {
-                SharedPreferences prefs = prefs(activity);
                 AccessUser restored = AccessPolicy.resolveSession(
-                        SessionStore.getSavedUserId(prefs), ownerHasPin, employees, ownerLabel(activity));
+                        SessionStore.getSavedUserId(p), ownerHasPin, employees, ownerLabel(activity));
                 if (restored != null) {
                     AccessManager.setCurrent(restored);
                     onReady.run();
                 } else {
-                    SessionStore.clear(prefs);
+                    SessionStore.clear(p);
                     showLogin(activity, employees, false, onReady);
                 }
             }
@@ -137,6 +147,14 @@ public final class AccessUi {
 
     /** Смена пользователя: тот же вход, но его можно отменить. */
     public static void switchUser(final Activity activity, final Runnable afterSwitch) {
+        SharedPreferences p = prefs(activity);
+        if (OrgStore.isCloudEmployee(p)) {
+            OrgStore.Membership m = OrgStore.load(p);
+            Toast.makeText(activity,
+                    activity.getString(R.string.org_status_employee, m.orgName.isEmpty() ? m.orgId : m.orgName),
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
         loadState(activity, (employees, ownerHasPin) -> {
             if (AccessPolicy.isLoginRequired(ownerHasPin, employees)) {
                 showLogin(activity, employees, true, afterSwitch);
@@ -144,9 +162,21 @@ public final class AccessUi {
         });
     }
 
-    /** Показывает кнопку смены пользователя с именем текущего профиля, если вход по PIN включён. */
+    /** Показывает кнопку смены пользователя с именем текущего профиля, если вход по PIN включён или это облачный сотрудник. */
     public static void refreshSwitchButton(final Activity activity, final View button) {
         if (button == null) return;
+        SharedPreferences p = prefs(activity);
+        if (OrgStore.isCloudEmployee(p)) {
+            button.setVisibility(View.VISIBLE);
+            if (button instanceof TextView) {
+                AccessUser current = AccessManager.current();
+                String label = (current.name != null && !current.name.trim().isEmpty())
+                        ? current.name.trim()
+                        : OrgStore.load(p).employeeName;
+                ((TextView) button).setText(label);
+            }
+            return;
+        }
         loadState(activity, (employees, ownerHasPin) -> {
             boolean show = AccessPolicy.isLoginRequired(ownerHasPin, employees);
             button.setVisibility(show ? View.VISIBLE : View.GONE);

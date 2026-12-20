@@ -24,6 +24,7 @@ import com.fixlist.access.PermissionTemplate;
 import com.fixlist.data.database.AppDatabase;
 import com.fixlist.data.database.entity.Employee;
 import com.fixlist.profile.ProfileStore;
+import com.fixlist.sync.OrgManager;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -138,6 +139,30 @@ public final class EmployeeAccessDialog {
             refreshPin.run();
         });
 
+        // Приглашение на собственный телефон сотрудника (Этап B)
+        TextView cloudStatus = view.findViewById(R.id.text_employee_cloud_status);
+        if (employee.getFirebaseUid() != null && !employee.getFirebaseUid().trim().isEmpty()) {
+            cloudStatus.setText(R.string.org_employee_linked);
+            cloudStatus.setVisibility(View.VISIBLE);
+        }
+        view.findViewById(R.id.btn_employee_invite).setOnClickListener(v -> {
+            // Передаём актуальную выбранную маску прав в приглашение
+            employee.setPermissions(Permission.normalize(mask[0]));
+            OrgManager.createInvite(activity, employee, new OrgManager.InviteCallback() {
+                @Override
+                public void onCreated(@NonNull String formattedCode) {
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    showInviteCodeDialog(activity, employee.getName(), formattedCode);
+                }
+
+                @Override
+                public void onError(@NonNull String message) {
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                }
+            });
+        });
+
         final AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle(activity.getString(R.string.employee_access_title, employee.getName()))
                 .setView(view)
@@ -157,6 +182,7 @@ public final class EmployeeAccessDialog {
             final Context app = activity.getApplicationContext();
             new Thread(() -> {
                 AppDatabase.getInstance(app).employeeDao().update(employee);
+                OrgManager.syncMemberPermissions(app, employee);
                 activity.runOnUiThread(() -> {
                     Toast.makeText(activity, R.string.employee_access_saved, Toast.LENGTH_SHORT).show();
                     dialog.dismiss();
@@ -164,6 +190,30 @@ public final class EmployeeAccessDialog {
                 });
             }).start();
         });
+    }
+
+    private static void showInviteCodeDialog(Activity activity, String employeeName, String formattedCode) {
+        String message = activity.getString(R.string.org_invite_dialog_message, employeeName, formattedCode);
+        new AlertDialog.Builder(activity)
+                .setTitle(R.string.org_invite_dialog_title)
+                .setMessage(message)
+                .setPositiveButton(R.string.org_invite_copy, (d, w) -> {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                            activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("invite_code", formattedCode));
+                        Toast.makeText(activity, R.string.org_invite_copied, Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNeutralButton(R.string.org_invite_share, (d, w) -> {
+                    android.content.Intent share = new android.content.Intent(android.content.Intent.ACTION_SEND);
+                    share.setType("text/plain");
+                    share.putExtra(android.content.Intent.EXTRA_TEXT, message);
+                    activity.startActivity(android.content.Intent.createChooser(
+                            share, activity.getString(R.string.org_invite_dialog_title)));
+                })
+                .setNegativeButton(R.string.about_app_close, null)
+                .show();
     }
 
     private static void bindTemplate(View root, int buttonId, final PermissionTemplate template,
