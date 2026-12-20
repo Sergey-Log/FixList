@@ -53,6 +53,8 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
     private List<Part> currentParts = new java.util.ArrayList<>();
     /** null = без сортировки (порядок из БД). */
     private String currentSortMode = null;
+    /** Фильтр по остаткам: all, low (1..2), out (0). */
+    private String currentStockFilter = "all";
     private ExtendedFloatingActionButton fabAdd;
     private SearchView searchField;
     private TextView emptyStateText;
@@ -119,7 +121,20 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
         setupViewModel();
         setupFab();
         setupSearch();
+        setupStockFilters(view);
         applyPermissions();
+    }
+
+    private void setupStockFilters(View view) {
+        com.google.android.material.chip.ChipGroup group = view.findViewById(R.id.chip_group_parts_filter);
+        if (group == null) return;
+        group.setOnCheckedStateChangeListener((g, checkedIds) -> {
+            int id = checkedIds.isEmpty() ? R.id.chip_parts_all : checkedIds.get(0);
+            if (id == R.id.chip_parts_low) currentStockFilter = "low";
+            else if (id == R.id.chip_parts_out) currentStockFilter = "out";
+            else currentStockFilter = "all";
+            onPartsListChanged(currentParts);
+        });
     }
 
     @Override
@@ -150,9 +165,16 @@ public class PartsFragment extends Fragment implements com.fixlist.ui.HistoryLog
 
     private void onPartsListChanged(@Nullable List<Part> parts) {
         currentParts = parts != null ? new java.util.ArrayList<>(parts) : new java.util.ArrayList<>();
-        applySort(currentParts);
-        adapter.submitList(currentParts);
-        updateEmptyState(currentParts.isEmpty());
+        List<Part> filtered = new java.util.ArrayList<>();
+        for (Part p : currentParts) {
+            if (p == null) continue;
+            if ("out".equals(currentStockFilter) && p.getQuantity() > 0) continue;
+            if ("low".equals(currentStockFilter) && (p.getQuantity() <= 0 || p.getQuantity() > 2)) continue;
+            filtered.add(p);
+        }
+        applySort(filtered);
+        adapter.submitList(filtered);
+        updateEmptyState(filtered.isEmpty());
     }
 
     /** Показывает меню выбора сортировки склада и переприменяет её к текущему списку. */

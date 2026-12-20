@@ -120,8 +120,24 @@ public class PartsAdapter extends ListAdapter<Part, PartsAdapter.PartViewHolder>
                 textArticle.setVisibility(View.GONE);
             }
 
-            // Количество
-            textQuantity.setText(itemView.getContext().getString(R.string.parts_list_quantity, part.getQuantity()));
+            // Количество с визуальной подсветкой малого остатка (≤2) и отсутствия (0)
+            int qty = part.getQuantity();
+            String qtyText = itemView.getContext().getString(R.string.parts_list_quantity, qty);
+            if (qty <= 0) {
+                textQuantity.setText(qtyText + itemView.getContext().getString(R.string.parts_out_of_stock_suffix));
+                textQuantity.setTextColor(0xFFD32F2F);
+                textQuantity.setTypeface(null, android.graphics.Typeface.BOLD);
+            } else if (qty <= 2) {
+                textQuantity.setText(qtyText);
+                textQuantity.setTextColor(androidx.core.content.ContextCompat.getColor(
+                        itemView.getContext(), R.color.orange));
+                textQuantity.setTypeface(null, android.graphics.Typeface.BOLD);
+            } else {
+                textQuantity.setText(qtyText);
+                textQuantity.setTextColor(androidx.core.content.ContextCompat.getColor(
+                        itemView.getContext(), R.color.stat_text_secondary));
+                textQuantity.setTypeface(null, android.graphics.Typeface.NORMAL);
+            }
 
             // Местоположение (показываем только если указано)
             if (part.getLocation() != null && !part.getLocation().trim().isEmpty()) {

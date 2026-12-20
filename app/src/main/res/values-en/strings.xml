@@ -674,4 +674,19 @@
     <string name="part_receipts_empty">No stock receipts recorded yet</string>
     <string name="part_receipts_line">%1$s%2$s\n+%3$d pcs at %4$s → avg %5$s</string>
     <string name="part_receipts_line_no_price">%1$s%2$s\n+%3$d pcs (purchase price not set)</string>
+
+    <!-- UX improvements (step 10) -->
+    <string name="order_change_status_button">Change status</string>
+    <string name="order_share_receipt_button">Share receipt</string>
+    <string name="order_share_receipt_chooser">Share receipt</string>
+    <string name="order_receipt_header">FixList — Order #%1$d</string>
+    <string name="order_filter_all">All</string>
+    <string name="order_filter_active">Active</string>
+    <string name="order_filter_ready">Ready</string>
+    <string name="order_filter_overdue">Overdue</string>
+    <string name="order_filter_unpaid">Unpaid</string>
+    <string name="parts_filter_all">All</string>
+    <string name="parts_filter_low">Low (≤2)</string>
+    <string name="parts_filter_out">Out (0)</string>
+    <string name="parts_out_of_stock_suffix"> (out of stock)</string>
 </resources>

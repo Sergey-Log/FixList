@@ -143,8 +143,8 @@ public class ProfileEditorActivity extends AppCompatActivity {
                 typeName(f.type) + " • "
                         + getString(f.builtin ? R.string.profile_field_source_builtin : R.string.profile_field_source_custom));
 
-        TextView up = row.findViewById(R.id.btn_field_up);
-        TextView down = row.findViewById(R.id.btn_field_down);
+        View up = row.findViewById(R.id.btn_field_up);
+        View down = row.findViewById(R.id.btn_field_down);
         boolean canUp = index > 0;
         boolean canDown = index < count - 1;
         up.setEnabled(canUp);

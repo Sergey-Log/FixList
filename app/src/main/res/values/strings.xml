@@ -674,4 +674,19 @@
     <string name="part_receipts_empty">Записей о поступлениях пока нет</string>
     <string name="part_receipts_line">%1$s%2$s\n+%3$d шт. по %4$s → средн. %5$s</string>
     <string name="part_receipts_line_no_price">%1$s%2$s\n+%3$d шт. (цена закупки не указана)</string>
+
+    <!-- Удобство интерфейса (шаг 10) -->
+    <string name="order_change_status_button">Сменить статус</string>
+    <string name="order_share_receipt_button">Поделиться квитанцией</string>
+    <string name="order_share_receipt_chooser">Отправить квитанцию</string>
+    <string name="order_receipt_header">FixList — Заказ #%1$d</string>
+    <string name="order_filter_all">Все</string>
+    <string name="order_filter_active">Активные</string>
+    <string name="order_filter_ready">Готовы</string>
+    <string name="order_filter_overdue">Просрочены</string>
+    <string name="order_filter_unpaid">Не оплачены</string>
+    <string name="parts_filter_all">Все</string>
+    <string name="parts_filter_low">Мало (≤2)</string>
+    <string name="parts_filter_out">Нет (0)</string>
+    <string name="parts_out_of_stock_suffix"> (нет в наличии)</string>
 </resources>

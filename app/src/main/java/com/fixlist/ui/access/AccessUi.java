@@ -144,11 +144,20 @@ public final class AccessUi {
         });
     }
 
-    /** Показывает кнопку смены пользователя, только если вход по PIN включён. */
+    /** Показывает кнопку смены пользователя с именем текущего профиля, если вход по PIN включён. */
     public static void refreshSwitchButton(final Activity activity, final View button) {
         if (button == null) return;
-        loadState(activity, (employees, ownerHasPin) ->
-                button.setVisibility(AccessPolicy.isLoginRequired(ownerHasPin, employees) ? View.VISIBLE : View.GONE));
+        loadState(activity, (employees, ownerHasPin) -> {
+            boolean show = AccessPolicy.isLoginRequired(ownerHasPin, employees);
+            button.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (show && button instanceof TextView) {
+                AccessUser current = AccessManager.current();
+                String label = (current.name != null && !current.name.trim().isEmpty())
+                        ? current.name.trim()
+                        : ownerLabel(activity);
+                ((TextView) button).setText(label);
+            }
+        });
     }
 
     static void showLogin(final Activity activity, List<Employee> employees, final boolean cancelable,

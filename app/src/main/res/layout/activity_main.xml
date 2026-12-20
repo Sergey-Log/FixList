@@ -23,18 +23,34 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Смена пользователя: слева от настроек; показывается, только если включён вход по PIN -->
-    <com.google.android.material.floatingactionbutton.FloatingActionButton
+    <!-- Смена пользователя с именем текущего профиля: показывается, только если включён вход по PIN -->
+    <com.google.android.material.button.MaterialButton
         android:id="@+id/btn_switch_user"
+        style="@style/Widget.MaterialComponents.Button"
         android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
         android:layout_marginEnd="8dp"
         android:contentDescription="@string/access_switch_user"
+        android:ellipsize="end"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:maxLines="1"
+        android:maxWidth="136dp"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:textAllCaps="false"
+        android:textColor="@color/white"
+        android:textSize="12sp"
         android:visibility="gone"
         app:backgroundTint="@color/orange"
-        app:fabSize="mini"
-        app:srcCompat="@drawable/ic_user"
-        app:tint="@color/white"
+        app:cornerRadius="20dp"
+        app:icon="@drawable/ic_user"
+        app:iconGravity="textStart"
+        app:iconPadding="4dp"
+        app:iconSize="16dp"
+        app:iconTint="@color/white"
         app:layout_constraintBottom_toBottomOf="@id/btn_settings"
         app:layout_constraintEnd_toStartOf="@id/btn_settings"
         app:layout_constraintTop_toTopOf="@id/btn_settings" />

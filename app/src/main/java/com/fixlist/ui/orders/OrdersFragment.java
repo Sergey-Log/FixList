@@ -100,6 +100,8 @@ public class OrdersFragment extends Fragment {
     private List<OrderWithItems> allOrders = new ArrayList<>();
     /** null = сортировка по умолчанию (как из БД: выданные и оплаченные — вниз, остальные по дате). */
     private String currentSortMode = null;
+    /** Активный фильтр чипами: all, active, ready, overdue, unpaid. */
+    private String currentFilterMode = "all";
     private String pendingExportReport = null;
     private ActivityResultLauncher<Intent> exportReportLauncher;
 
@@ -179,8 +181,29 @@ public class OrdersFragment extends Fragment {
         setupViewModel();
         setupFab();
         setupSearch();
+        setupOrderFilters(view);
         setupShiftReportButton(view);
         applyPermissions();
+    }
+
+    private void setupOrderFilters(View view) {
+        com.google.android.material.chip.ChipGroup group = view.findViewById(R.id.chip_group_order_filter);
+        if (group == null) return;
+        group.setOnCheckedStateChangeListener((g, checkedIds) -> {
+            int id = checkedIds.isEmpty() ? R.id.chip_orders_all : checkedIds.get(0);
+            if (id == R.id.chip_orders_active) currentFilterMode = "active";
+            else if (id == R.id.chip_orders_ready) currentFilterMode = "ready";
+            else if (id == R.id.chip_orders_overdue) currentFilterMode = "overdue";
+            else if (id == R.id.chip_orders_unpaid) currentFilterMode = "unpaid";
+            else currentFilterMode = "all";
+            refreshOrdersList();
+        });
+    }
+
+    private void refreshOrdersList() {
+        String query = searchView != null && searchView.getQuery() != null
+                ? searchView.getQuery().toString() : "";
+        filterOrders(query);
     }
 
     @Override
@@ -852,21 +875,26 @@ public class OrdersFragment extends Fragment {
     }
 
     private void filterOrders(String query) {
-        String lowerQuery = query.toLowerCase().trim();
+        String lowerQuery = query != null ? query.toLowerCase().trim() : "";
 
         List<OrderWithItems> filtered = new ArrayList<>();
         for (OrderWithItems order : allOrders) {
             if (order == null || order.order == null) continue;
+            if (!matchesOrderFilter(order.order)) continue;
 
             String clientName = order.order.getClientName() != null ?
                     order.order.getClientName().toLowerCase() : "";
             String device = order.order.getDeviceInfo() != null ?
                     order.order.getDeviceInfo().toLowerCase() : "";
+            String phone = order.order.getClientPhone() != null ?
+                    order.order.getClientPhone().toLowerCase() : "";
             String orderId = String.valueOf(order.order.getId());
 
-            if (clientName.contains(lowerQuery) ||
-                    device.contains(lowerQuery) ||
-                    orderId.contains(lowerQuery)) {
+            if (lowerQuery.isEmpty()
+                    || clientName.contains(lowerQuery)
+                    || device.contains(lowerQuery)
+                    || phone.contains(lowerQuery)
+                    || orderId.contains(lowerQuery)) {
                 filtered.add(order);
             }
         }
@@ -876,6 +904,17 @@ public class OrdersFragment extends Fragment {
         emptyStateText.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
 
         updateStats(filtered);
+    }
+
+    private boolean matchesOrderFilter(Order order) {
+        switch (currentFilterMode) {
+            case "active":  return order.getStatus() != 4;
+            case "ready":   return order.getStatus() == 3;
+            case "overdue": return order.isOverdue();
+            case "unpaid":  return order.getPaymentStatus() != 2;
+            case "all":
+            default:        return true;
+        }
     }
 
     /** Показывает меню выбора сортировки заказов и переприменяет её к текущему списку. */
@@ -942,11 +981,7 @@ public class OrdersFragment extends Fragment {
         viewModel.getAllOrdersWithItems().observe(getViewLifecycleOwner(), ordersWithItems -> {
             if (ordersWithItems != null) {
                 allOrders = ordersWithItems;
-                applySort(ordersWithItems);
-                adapter.submitList(ordersWithItems);
-                emptyStateText.setVisibility(ordersWithItems.isEmpty() ? View.VISIBLE : View.GONE);
-
-                updateStats(ordersWithItems);
+                refreshOrdersList();
             }
         });
 
@@ -1105,6 +1140,12 @@ public class OrdersFragment extends Fragment {
                             spinnerPositionForEmployeeId(employees, editingOrder.getReceivedByEmployeeId()));
                     spinnerCompleted.setSelection(
                             spinnerPositionForEmployeeId(employees, editingOrder.getCompletedByEmployeeId()));
+                } else {
+                    // При создании заказа сотрудником автоматически подставляем его в «Кто принял».
+                    com.fixlist.access.AccessUser current = AccessManager.current();
+                    if (!current.owner && current.id > 0) {
+                        spinnerReceived.setSelection(spinnerPositionForEmployeeId(employees, current.id));
+                    }
                 }
             });
         }).start();
@@ -2038,7 +2079,11 @@ public class OrdersFragment extends Fragment {
             body.append(getString(R.string.order_detail_total, totalAmount));
         }
 
-        View dialogView = buildOrderDetailsView(order, header.toString(), order.getClientPhone(), body.toString());
+        final AlertDialog[] detailsDialogHolder = new AlertDialog[1];
+        View dialogView = buildOrderDetailsView(order, items, header.toString(), order.getClientPhone(),
+                body.toString(), () -> {
+                    if (detailsDialogHolder[0] != null) detailsDialogHolder[0].dismiss();
+                });
 
         AlertDialog.Builder detailsBuilder = new AlertDialog.Builder(requireContext())
                 .setTitle(getString(R.string.order_detail_title))
@@ -2049,6 +2094,7 @@ public class OrdersFragment extends Fragment {
             detailsBuilder.setNegativeButton(R.string.action_delete, (d, which) -> showDeleteConfirmDialog(order));
         }
         AlertDialog detailsDialog = detailsBuilder.create();
+        detailsDialogHolder[0] = detailsDialog;
         // Пункт 3: скруглённые края + тонкая оранжевая обводка для окна деталей заказа
         detailsDialog.show();
         if (detailsDialog.getWindow() != null) {
@@ -2061,7 +2107,8 @@ public class OrdersFragment extends Fragment {
      * а строку телефона — отдельным TextView, доступным для копирования
      * долгим нажатием (как и в списке клиентов).
      */
-    private View buildOrderDetailsView(Order order, String headerText, String phone, String bodyText) {
+    private View buildOrderDetailsView(Order order, List<OrderItem> items, String headerText, String phone,
+                                       String bodyText, Runnable dismissDetails) {
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
 
         LinearLayout root = new LinearLayout(requireContext());
@@ -2161,6 +2208,32 @@ public class OrdersFragment extends Fragment {
         root.addView(bodyView);
 
 
+        // Быстрая смена статуса без открытия всей формы редактирования (при наличии ORDERS_EDIT)
+        if (canEditOrder) {
+            MaterialButton btnStatus = new MaterialButton(requireContext(),
+                    null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            btnStatus.setText(R.string.order_change_status_button);
+            btnStatus.setAllCaps(false);
+            LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            statusParams.topMargin = pad;
+            btnStatus.setLayoutParams(statusParams);
+            btnStatus.setOnClickListener(v -> showChangeStatusDialog(order, dismissDetails));
+            root.addView(btnStatus);
+        }
+
+        // Отправка квитанции/сметы клиенту в любой мессенджер через системный ACTION_SEND
+        MaterialButton btnShareReceipt = new MaterialButton(requireContext(),
+                null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        btnShareReceipt.setText(R.string.order_share_receipt_button);
+        btnShareReceipt.setAllCaps(false);
+        LinearLayout.LayoutParams shareParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        shareParams.topMargin = pad / 2;
+        btnShareReceipt.setLayoutParams(shareParams);
+        btnShareReceipt.setOnClickListener(v -> shareOrderReceipt(order, items));
+        root.addView(btnShareReceipt);
+
         // Кнопка напоминания клиенту — только для готовых заказов (статус 3)
         if (order.getStatus() == 3) {
             MaterialButton btnRemind = new MaterialButton(requireContext(),
@@ -2169,7 +2242,7 @@ public class OrdersFragment extends Fragment {
             btnRemind.setAllCaps(false);
             LinearLayout.LayoutParams remindParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            remindParams.topMargin = pad;
+            remindParams.topMargin = pad / 2;
             btnRemind.setLayoutParams(remindParams);
             btnRemind.setOnClickListener(v -> {
                 String smsText = getString(R.string.order_ready_sms_text,
@@ -2225,7 +2298,57 @@ public class OrdersFragment extends Fragment {
                 .show();
     }
 
-    private void showChangeStatusDialog(Order order) {
+    private void shareOrderReceipt(Order order, @Nullable List<OrderItem> items) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(getString(R.string.order_receipt_header, order.getId())).append("\n");
+        sb.append(getString(R.string.order_detail_created_at, formatTime(order.getCreatedAt()))).append("\n");
+        if (order.getClientName() != null && !order.getClientName().trim().isEmpty()) {
+            sb.append(getString(R.string.order_detail_client, order.getClientName().trim())).append("\n");
+        }
+        if (order.getClientPhone() != null && !order.getClientPhone().trim().isEmpty()) {
+            sb.append(getString(R.string.order_detail_phone, order.getClientPhone().trim())).append("\n");
+        }
+        if (order.getDeviceInfo() != null && !order.getDeviceInfo().trim().isEmpty()) {
+            sb.append(getString(R.string.order_detail_device, order.getDeviceInfo().trim())).append("\n");
+        }
+        if (order.getProblem() != null && !order.getProblem().trim().isEmpty()) {
+            sb.append(getString(R.string.order_detail_problem, order.getProblem().trim())).append("\n");
+        }
+        sb.append(getString(R.string.order_detail_status, Order.getStatusText(requireContext(), order.getStatus()))).append("\n");
+        sb.append(getString(R.string.order_payment_label, Order.getPaymentStatusText(requireContext(), order.getPaymentStatus()))).append("\n");
+        if (order.getDueAt() != null) {
+            sb.append(getString(R.string.order_detail_due_at, formatTime(order.getDueAt()))).append("\n");
+        }
+
+        double totalAmount = 0;
+        if (order.getWorkPrice() > 0) {
+            sb.append("\n").append(getString(R.string.order_detail_work_price, order.getWorkPrice())).append("\n");
+            totalAmount += order.getWorkPrice();
+        }
+        if (items != null && !items.isEmpty()) {
+            sb.append("\n").append(getString(R.string.order_detail_parts)).append("\n");
+            for (OrderItem item : items) {
+                sb.append("• ").append(item.getPartName())
+                        .append(" x").append(item.getQuantity())
+                        .append(" = ").append(String.format(Locale.getDefault(), "%.0f ₽", item.getTotal()))
+                        .append("\n");
+                totalAmount += item.getTotal();
+            }
+        }
+        sb.append("\n");
+        if (order.getManualTotal() != null) {
+            sb.append(getString(R.string.order_detail_total, order.getManualTotal()));
+        } else {
+            sb.append(getString(R.string.order_detail_total, totalAmount));
+        }
+
+        Intent sendIntent = new Intent(Intent.ACTION_SEND);
+        sendIntent.setType("text/plain");
+        sendIntent.putExtra(Intent.EXTRA_TEXT, sb.toString());
+        startActivity(Intent.createChooser(sendIntent, getString(R.string.order_share_receipt_chooser)));
+    }
+
+    private void showChangeStatusDialog(Order order, @Nullable Runnable afterUpdated) {
         if (!AccessManager.can(Permission.ORDERS_EDIT)) {
             Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
             return;
@@ -2242,7 +2365,7 @@ public class OrdersFragment extends Fragment {
                                         order.getClientName() + " (#" + order.getId() + ")",
                                         oldStatusText, newStatusText);
                                 dialog.dismiss();
-                                adapter.notifyDataSetChanged();
+                                if (afterUpdated != null) afterUpdated.run();
                                 Toast.makeText(requireContext(), R.string.order_saved_success, Toast.LENGTH_SHORT).show();
                             },
                             () -> Toast.makeText(requireContext(), R.string.order_save_error, Toast.LENGTH_SHORT).show()
