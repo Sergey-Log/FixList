@@ -788,4 +788,17 @@
     <string name="onboarding_create_custom_title">Создать свой профиль с нуля</string>
     <string name="onboarding_create_custom_subtitle">Свои поля заказа, иконка, склад и названия разделов</string>
     <string name="onboarding_or_template">Или начните с готового шаблона</string>
+
+    <!-- Поля новых встроенных пресетов (Ателье, Химчистка, Салон красоты) -->
+    <string name="order_tailor_garment">Изделие</string>
+    <string name="order_tailor_work_type">Вид работы</string>
+    <string name="order_tailor_fabric">Ткань / цвет</string>
+    <string name="order_tailor_measurements">Мерки и пожелания</string>
+    <string name="order_laundry_item">Вещь / изделие</string>
+    <string name="order_laundry_count">Количество, шт.</string>
+    <string name="order_laundry_cleaning_type">Вид чистки</string>
+    <string name="order_laundry_notes">Загрязнения и дефекты</string>
+    <string name="order_beauty_service">Услуга</string>
+    <string name="order_beauty_visit_date">Дата визита</string>
+    <string name="order_beauty_notes">Пожелания клиента</string>
 </resources>

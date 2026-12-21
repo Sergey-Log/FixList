@@ -788,4 +788,17 @@
     <string name="onboarding_create_custom_title">Create your own profile from scratch</string>
     <string name="onboarding_create_custom_subtitle">Custom order fields, icon, warehouse, and section names</string>
     <string name="onboarding_or_template">Or start with a ready template</string>
+
+    <!-- Fields for additional built-in presets (Tailoring, Dry cleaning, Beauty salon) -->
+    <string name="order_tailor_garment">Garment</string>
+    <string name="order_tailor_work_type">Work type</string>
+    <string name="order_tailor_fabric">Fabric / color</string>
+    <string name="order_tailor_measurements">Measurements &amp; notes</string>
+    <string name="order_laundry_item">Item</string>
+    <string name="order_laundry_count">Quantity</string>
+    <string name="order_laundry_cleaning_type">Cleaning type</string>
+    <string name="order_laundry_notes">Stains &amp; notes</string>
+    <string name="order_beauty_service">Service</string>
+    <string name="order_beauty_visit_date">Visit date</string>
+    <string name="order_beauty_notes">Client preferences</string>
 </resources>

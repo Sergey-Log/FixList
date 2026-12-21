@@ -347,7 +347,7 @@ public class OrderFieldCodecTest {
     @Test
     public void unknownPresetMarkerIsIgnored() {
         Order o = new Order();
-        o.setCustomFields("{\"_preset\":\"laundry\",\"device\":\"X\"}");
+        o.setCustomFields("{\"_preset\":\"electrical\",\"device\":\"X\"}");
         assertNull(OrderFieldCodec.presetOf(o));
     }
 

@@ -12,12 +12,13 @@ public class BusinessTypesTest {
     public void supportedKeysStayAsIs() {
         assertEquals("mobile_repair", BusinessTypes.normalize("mobile_repair"));
         assertEquals("auto_service", BusinessTypes.normalize("auto_service"));
+        assertEquals("tailoring", BusinessTypes.normalize("tailoring"));
+        assertEquals("laundry", BusinessTypes.normalize("laundry"));
+        assertEquals("beauty_salon", BusinessTypes.normalize("beauty_salon"));
     }
 
     @Test
     public void removedTypesBecomeRepair() {
-        assertEquals("mobile_repair", BusinessTypes.normalize("laundry"));
-        assertEquals("mobile_repair", BusinessTypes.normalize("tailoring"));
         assertEquals("mobile_repair", BusinessTypes.normalize("electrical"));
         assertEquals("mobile_repair", BusinessTypes.normalize("plumbing"));
     }
@@ -36,10 +37,13 @@ public class BusinessTypesTest {
     }
 
     @Test
-    public void isSupportedOnlyForTwoKeys() {
+    public void isSupportedOnlyForBuiltinsAndCustom() {
         assertTrue(BusinessTypes.isSupported("mobile_repair"));
         assertTrue(BusinessTypes.isSupported("auto_service"));
-        assertFalse(BusinessTypes.isSupported("laundry"));
+        assertTrue(BusinessTypes.isSupported("tailoring"));
+        assertTrue(BusinessTypes.isSupported("laundry"));
+        assertTrue(BusinessTypes.isSupported("beauty_salon"));
+        assertFalse(BusinessTypes.isSupported("electrical"));
         assertFalse(BusinessTypes.isSupported(null));
     }
 
@@ -76,8 +80,11 @@ public class BusinessTypesTest {
     public void isBuiltinOnlyForBuiltins() {
         assertTrue(BusinessTypes.isBuiltin("mobile_repair"));
         assertTrue(BusinessTypes.isBuiltin("auto_service"));
+        assertTrue(BusinessTypes.isBuiltin("tailoring"));
+        assertTrue(BusinessTypes.isBuiltin("laundry"));
+        assertTrue(BusinessTypes.isBuiltin("beauty_salon"));
         assertFalse(BusinessTypes.isBuiltin("c_ab12cd34"));
-        assertFalse(BusinessTypes.isBuiltin("laundry"));
+        assertFalse(BusinessTypes.isBuiltin("electrical"));
         assertFalse(BusinessTypes.isBuiltin(null));
     }
 }

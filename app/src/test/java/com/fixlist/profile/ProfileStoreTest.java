@@ -57,7 +57,7 @@ public class ProfileStoreTest {
     @Test
     public void removedBusinessTypesAreReadAsRepair() {
         FakePrefs p = new FakePrefs();
-        p.data.put("business_type", "laundry");
+        p.data.put("business_type", "plumbing");
         assertEquals("mobile_repair", ProfileStore.getBusinessType(p));
         p.data.put("business_type", "electrical");
         assertEquals("mobile_repair", ProfileStore.getBusinessType(p));
@@ -77,7 +77,7 @@ public class ProfileStoreTest {
     @Test
     public void setBusinessTypeNormalizes() {
         FakePrefs p = new FakePrefs();
-        ProfileStore.setBusinessType(p, "tailoring");
+        ProfileStore.setBusinessType(p, "electrical");
         assertEquals("mobile_repair", p.data.get("business_type"));
     }
 
@@ -141,7 +141,7 @@ public class ProfileStoreTest {
     @Test
     public void importedRemovedTypeIsNormalized() throws Exception {
         FakePrefs p = new FakePrefs();
-        ProfileStore.importFrom(new JSONObject("{\"businessType\":\"laundry\"}"), p);
+        ProfileStore.importFrom(new JSONObject("{\"businessType\":\"electrical\"}"), p);
         assertEquals("mobile_repair", p.data.get("business_type"));
     }
 
@@ -156,11 +156,11 @@ public class ProfileStoreTest {
     @Test
     public void unknownPresetProfileIsIgnored() {
         FakePrefs p = new FakePrefs();
-        ProfileStore.putStoredProfile(p, "laundry", "{\"schema\":1}");
+        ProfileStore.putStoredProfile(p, "electrical", "{\"schema\":1}");
         ProfileStore.putStoredProfile(p, "mobile_repair", "");
         ProfileStore.putStoredProfile(p, "mobile_repair", null);
         assertTrue(ProfileStore.getStoredProfiles(p).isEmpty());
-        assertNull(p.data.get("business_profile_laundry"));
+        assertNull(p.data.get("business_profile_electrical"));
     }
 
     // ---------------------------------------------------- пользовательские профили
@@ -176,10 +176,10 @@ public class ProfileStoreTest {
         assertEquals(salon.presetKey, ProfileStore.getBusinessType(p));
         assertEquals(java.util.Collections.singletonList(salon.presetKey), ProfileStore.getCustomProfileIds(p));
         assertEquals(
-                java.util.Arrays.asList("mobile_repair", "auto_service", salon.presetKey),
+                java.util.Arrays.asList("mobile_repair", "auto_service", "tailoring", "laundry", "beauty_salon", salon.presetKey),
                 ProfileStore.listAllProfileIds(p)
         );
-        assertEquals(2, ProfileStore.listBuiltinProfiles(p).size());
+        assertEquals(5, ProfileStore.listBuiltinProfiles(p).size());
         assertEquals(1, ProfileStore.listCustomProfiles(p).size());
         assertTrue(ProfileStore.exists(p, salon.presetKey));
         assertTrue(ProfileStore.exists(p, "mobile_repair"));

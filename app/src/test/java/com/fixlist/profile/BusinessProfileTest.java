@@ -134,7 +134,7 @@ public class BusinessProfileTest {
 
     @Test
     public void unknownPresetGivesRepair() {
-        assertEquals("mobile_repair", BusinessProfile.defaultFor("laundry").presetKey);
+        assertEquals("mobile_repair", BusinessProfile.defaultFor("electrical").presetKey);
     }
 
     @Test
@@ -237,7 +237,7 @@ public class BusinessProfileTest {
 
     @Test
     public void removedPresetKeyIsNormalizedWhenLoading() {
-        BusinessProfile p = BusinessProfile.fromJson(null, "laundry");
+        BusinessProfile p = BusinessProfile.fromJson(null, "electrical");
         assertEquals("mobile_repair", p.presetKey);
     }
 
@@ -414,10 +414,51 @@ public class BusinessProfileTest {
     @Test
     public void presetsRegistryContainsBuiltins() {
         List<BusinessPresets.PresetInfo> presets = BusinessPresets.presets();
-        assertEquals(2, presets.size());
+        assertEquals(5, presets.size());
         assertEquals(BusinessTypes.MOBILE_REPAIR, presets.get(0).key);
         assertEquals(BusinessTypes.AUTO_SERVICE, presets.get(1).key);
+        assertEquals(BusinessTypes.TAILORING, presets.get(2).key);
+        assertEquals(BusinessTypes.LAUNDRY, presets.get(3).key);
+        assertEquals(BusinessTypes.BEAUTY_SALON, presets.get(4).key);
         assertNotNull(BusinessPresets.findPreset(BusinessTypes.AUTO_SERVICE));
+        assertNotNull(BusinessPresets.findPreset(BusinessTypes.TAILORING));
+        assertNotNull(BusinessPresets.findPreset(BusinessTypes.LAUNDRY));
+        assertNotNull(BusinessPresets.findPreset(BusinessTypes.BEAUTY_SALON));
         assertNull(BusinessPresets.findPreset("c_12345678"));
+    }
+
+    @Test
+    public void tailoringLaundryAndBeautySalonPresetsHaveExpectedDefaults() {
+        BusinessProfile tailoring = BusinessProfile.defaultFor(BusinessTypes.TAILORING);
+        assertTrue(tailoring.useStock);
+        assertEquals(4, tailoring.orderedFields().size());
+        assertEquals(FieldType.CHOICE, tailoring.find("tailor_work").type);
+        assertEquals(4, tailoring.find("tailor_work").options.size());
+        assertEquals("Фурнитура", tailoring.getTerm(Terms.STOCK, "ru"));
+        assertEquals("Примерка", tailoring.status(OrderStatuses.CODE_WAITING).nameRu);
+
+        BusinessProfile laundry = BusinessProfile.defaultFor(BusinessTypes.LAUNDRY);
+        assertFalse(laundry.useStock);
+        assertEquals(4, laundry.orderedFields().size());
+        assertEquals(FieldType.NUMBER, laundry.find("items_count").type);
+        assertEquals(FieldType.CHOICE, laundry.find("cleaning_type").type);
+        assertEquals("Сушка и глажка", laundry.status(OrderStatuses.CODE_WAITING).nameRu);
+        assertEquals(OrderStatuses.COLOR_TEAL, laundry.status(OrderStatuses.CODE_WAITING).colorKey);
+
+        BusinessProfile beauty = BusinessProfile.defaultFor(BusinessTypes.BEAUTY_SALON);
+        assertFalse(beauty.useStock);
+        assertEquals(3, beauty.orderedFields().size());
+        assertEquals(FieldType.CHOICE, beauty.find("beauty_service").type);
+        assertEquals(FieldType.DATE, beauty.find("visit_date").type);
+        assertEquals("Записи", beauty.getTerm(Terms.ORDERS, "ru"));
+        assertEquals("Гости", beauty.getTerm(Terms.CLIENTS, "ru"));
+        assertEquals(4, beauty.enabledStatuses().size());
+        assertFalse(beauty.status(OrderStatuses.CODE_WAITING).enabled);
+
+        // Round-trip через JSON сохраняет дефолтные статусы и настройки нового пресета
+        BusinessProfile beautyBack = BusinessProfile.fromJson(beauty.toJson().toString(), BusinessTypes.BEAUTY_SALON);
+        assertFalse(beautyBack.useStock);
+        assertFalse(beautyBack.status(OrderStatuses.CODE_WAITING).enabled);
+        assertEquals("Записан", beautyBack.status(OrderStatuses.CODE_NEW).nameRu);
     }
 }

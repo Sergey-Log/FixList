@@ -6,16 +6,20 @@ import java.util.regex.Pattern;
 /**
  * Ключи типов бизнеса (встроенных пресетов и пользовательских профилей с нуля).
  * <p>
- * Встроенные пресеты: ремонт техники ({@link #MOBILE_REPAIR}) и автосервис ({@link #AUTO_SERVICE}).
+ * Встроенные пресеты: ремонт техники ({@link #MOBILE_REPAIR}), автосервис ({@link #AUTO_SERVICE}),
+ * ателье ({@link #TAILORING}), химчистка ({@link #LAUNDRY}) и салон красоты ({@link #BEAUTY_SALON}).
  * Пользовательские профили, созданные с нуля или дублированием, имеют ключ формата {@code c_<8 hex>}
  * (допускается {@code c_[a-z0-9]{1,16}}).
- * Любой иной сохранённый ключ (устаревшие химчистка, ателье, электрика, сантехника, мусор)
+ * Любой иной сохранённый ключ (устаревшие электрика, сантехника, мусор)
  * при чтении заменяется на {@link #DEFAULT}.
  */
 public final class BusinessTypes {
 
     public static final String MOBILE_REPAIR = "mobile_repair";
     public static final String AUTO_SERVICE = "auto_service";
+    public static final String TAILORING = "tailoring";
+    public static final String LAUNDRY = "laundry";
+    public static final String BEAUTY_SALON = "beauty_salon";
     public static final String DEFAULT = MOBILE_REPAIR;
 
     private static final Pattern CUSTOM_ID = Pattern.compile("c_[a-z0-9]{1,16}");
@@ -24,12 +28,16 @@ public final class BusinessTypes {
 
     /** Список встроенных пресетов в порядке показа. */
     public static String[] all() {
-        return new String[] { MOBILE_REPAIR, AUTO_SERVICE };
+        return new String[] { MOBILE_REPAIR, AUTO_SERVICE, TAILORING, LAUNDRY, BEAUTY_SALON };
     }
 
     /** Является ли ключ встроенным пресетом. */
     public static boolean isBuiltin(String key) {
-        return MOBILE_REPAIR.equals(key) || AUTO_SERVICE.equals(key);
+        return MOBILE_REPAIR.equals(key)
+                || AUTO_SERVICE.equals(key)
+                || TAILORING.equals(key)
+                || LAUNDRY.equals(key)
+                || BEAUTY_SALON.equals(key);
     }
 
     /** Является ли ключ идентификатором пользовательского профиля ({@code c_...}). */

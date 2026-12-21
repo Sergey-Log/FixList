@@ -409,7 +409,13 @@ public final class BusinessProfile {
                 }
             }
 
-            // Настраиваемые статусы: в старых JSON ключа statuses нет — остаются 5 стандартных.
+            // Настраиваемые статусы: сначала применяем дефолтные статусы пресета (если встроенный),
+            // затем поверх накладываем сохранённые в JSON правки владельца.
+            if (info != null) {
+                for (StatusDef ds : info.createStatuses()) {
+                    profile.setStatus(ds.code, ds.nameRu, ds.nameEn, ds.colorKey, ds.enabled);
+                }
+            }
             JSONArray statusesJson = root.optJSONArray("statuses");
             if (statusesJson != null) {
                 for (int i = 0; i < statusesJson.length(); i++) {
