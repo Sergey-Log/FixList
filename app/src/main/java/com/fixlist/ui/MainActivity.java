@@ -1,16 +1,10 @@
 package com.fixlist.ui;
 
-import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.view.MenuItem;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
-import android.widget.ImageButton;
-import android.widget.TextView;
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
@@ -33,23 +27,16 @@ import com.fixlist.ui.orders.OrdersFragment;
 import com.fixlist.ui.parts.PartsFragment;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
 public class MainActivity extends AppCompatActivity {
 
-    private static final float ENTRANCE_SHIFT_DP = 20f;
-    private static final long ENTRANCE_STAGGER_MS = 80L;
-    private static final long ENTRANCE_DURATION_MS = 380L;
-
-    private View topBar;
-    private View actionBar;
-    private TextView tvHeaderTitle;
     private BottomNavigationView bottomNavigation;
     private ViewPager2 viewPager;
-    private ImageButton btnSettings;
+    private FloatingActionButton btnSettings;
     private MaterialButton btnShiftReport;
     private MaterialButton btnHistory;
     private androidx.appcompat.app.AlertDialog noSectionsDialog;
-    private boolean pendingEntranceAnimation;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -66,8 +53,6 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        pendingEntranceAnimation = (savedInstanceState == null);
-
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
 
@@ -79,9 +64,6 @@ public class MainActivity extends AppCompatActivity {
         });
 
         // Инициализация Views
-        topBar = findViewById(R.id.top_bar);
-        actionBar = findViewById(R.id.action_bar);
-        tvHeaderTitle = findViewById(R.id.tv_header_title);
         bottomNavigation = findViewById(R.id.bottom_navigation);
         viewPager = findViewById(R.id.view_pager);
         btnSettings = findViewById(R.id.btn_settings);
@@ -194,51 +176,7 @@ public class MainActivity extends AppCompatActivity {
             root.setVisibility(View.VISIBLE);
             com.fixlist.ui.access.AccessUi.refreshSwitchButton(this, switchUser);
             applyAccessPermissions();
-            runEntranceAnimationIfNeeded();
         });
-    }
-
-    /**
-     * Плавное поочерёдное появление шапки, контента и нижней навигации при холодном запуске.
-     * Уважает системные настройки анимаций (ANIMATOR_DURATION_SCALE / areAnimatorsEnabled).
-     */
-    private void runEntranceAnimationIfNeeded() {
-        if (!pendingEntranceAnimation) return;
-        pendingEntranceAnimation = false;
-        if (!areSystemAnimationsEnabled()) return;
-
-        float shiftPx = ENTRANCE_SHIFT_DP * getResources().getDisplayMetrics().density;
-        DecelerateInterpolator interpolator = new DecelerateInterpolator();
-        View[] targets = new View[] { topBar, viewPager, bottomNavigation };
-        int step = 0;
-        for (View target : targets) {
-            if (target == null || target.getVisibility() != View.VISIBLE) continue;
-            target.animate().cancel();
-            target.setAlpha(0f);
-            target.setTranslationY(shiftPx);
-            target.animate()
-                    .alpha(1f)
-                    .translationY(0f)
-                    .setStartDelay(step * ENTRANCE_STAGGER_MS)
-                    .setDuration(ENTRANCE_DURATION_MS)
-                    .setInterpolator(interpolator)
-                    .withEndAction(() -> {
-                        target.setAlpha(1f);
-                        target.setTranslationY(0f);
-                    })
-                    .start();
-            step++;
-        }
-    }
-
-    /** Проверяет, включены ли системные анимации устройства. */
-    private boolean areSystemAnimationsEnabled() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ValueAnimator.areAnimatorsEnabled()) {
-            return false;
-        }
-        float scale = Settings.Global.getFloat(
-                getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
-        return scale > 0f;
     }
 
     @Override
@@ -286,7 +224,6 @@ public class MainActivity extends AppCompatActivity {
         if (firstAllowed < 0) {
             viewPager.setVisibility(View.GONE);
             bottomNavigation.setVisibility(View.GONE);
-            if (actionBar != null) actionBar.setVisibility(View.GONE);
             btnShiftReport.setVisibility(View.GONE);
             btnHistory.setVisibility(View.GONE);
             showNoSectionsDialog();
@@ -335,14 +272,11 @@ public class MainActivity extends AppCompatActivity {
 
     private void updateTopBarButtons(int position) {
         if (position == AccessPolicy.TAB_ORDERS) {
-            boolean showReport = AccessManager.can(Permission.REPORTS);
-            btnShiftReport.setVisibility(showReport ? View.VISIBLE : View.GONE);
+            btnShiftReport.setVisibility(AccessManager.can(Permission.REPORTS) ? View.VISIBLE : View.GONE);
             btnHistory.setVisibility(View.GONE);
-            if (actionBar != null) actionBar.setVisibility(showReport ? View.VISIBLE : View.GONE);
         } else {
             btnShiftReport.setVisibility(View.GONE);
             btnHistory.setVisibility(View.VISIBLE);
-            if (actionBar != null) actionBar.setVisibility(View.VISIBLE);
         }
     }
 
@@ -355,7 +289,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Подставляет названия вкладок «Склад», «Заказы», «Клиенты» и заголовок шапки из профиля бизнеса. */
+    /** Подставляет названия вкладок «Склад», «Заказы», «Клиенты» из профиля бизнеса. */
     private void applyTerms() {
         if (bottomNavigation == null) return;   // onCreate мог завершиться раньше (например, переход на онбординг)
         BusinessProfile profile = loadActiveProfile();
@@ -367,18 +301,6 @@ public class MainActivity extends AppCompatActivity {
         if (orders != null) orders.setTitle(Terms.resolve(this, profile, Terms.ORDERS, lang));
         MenuItem clients = bottomNavigation.getMenu().findItem(R.id.nav_clients);
         if (clients != null) clients.setTitle(Terms.resolve(this, profile, Terms.CLIENTS, lang));
-
-        if (tvHeaderTitle != null) {
-            String name = profile.displayName(lang);
-            String emoji = profile.emoji != null ? profile.emoji.trim() : "";
-            String title;
-            if (!name.isEmpty()) {
-                title = !emoji.isEmpty() ? (emoji + " " + name) : name;
-            } else {
-                title = getString(R.string.app_name);
-            }
-            tvHeaderTitle.setText(title);
-        }
     }
 
     /**

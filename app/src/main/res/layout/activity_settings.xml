@@ -50,14 +50,14 @@
             android:orientation="vertical"
             android:padding="16dp">
 
-            <!-- Карточка: Аккаунт (16dp) -->
+            <!-- Карточка: Аккаунт (8dp) -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/card_settings_auth"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="16dp"
                 app:cardBackgroundColor="?attr/colorSurface"
-                app:cardCornerRadius="16dp"
+                app:cardCornerRadius="8dp"
                 app:cardElevation="0dp"
                 app:strokeColor="?attr/colorOutline"
                 app:strokeWidth="1dp">
@@ -156,16 +156,16 @@
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Карточка: Команда и двусторонняя синхронизация (16dp) -->
+            <!-- Карточка: Команда и двусторонняя синхронизация (8dp) -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/card_settings_org"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="16dp"
                 app:cardBackgroundColor="?attr/colorSurface"
-                app:cardCornerRadius="16dp"
+                app:cardCornerRadius="8dp"
                 app:cardElevation="0dp"
-                app:strokeColor="?attr/colorOutline"
+                app:strokeColor="@color/orange"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -223,14 +223,14 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Карточка: Бизнес — чистые строки-переходы с шевроном (16dp) -->
+            <!-- Карточка: Бизнес — чистые строки-переходы с шевроном (8dp) -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/card_settings_business"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="16dp"
                 app:cardBackgroundColor="?attr/colorSurface"
-                app:cardCornerRadius="16dp"
+                app:cardCornerRadius="8dp"
                 app:cardElevation="0dp"
                 app:strokeColor="?attr/colorOutline"
                 app:strokeWidth="1dp">
@@ -555,13 +555,13 @@
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Карточка: Оформление (16dp, SeamlessDropdownView) -->
+            <!-- Карточка: Оформление (8dp, SeamlessDropdownView) -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="16dp"
                 app:cardBackgroundColor="?attr/colorSurface"
-                app:cardCornerRadius="16dp"
+                app:cardCornerRadius="8dp"
                 app:cardElevation="0dp"
                 app:strokeColor="?attr/colorOutline"
                 app:strokeWidth="1dp">
@@ -634,14 +634,14 @@
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Карточка: Резервное копирование и облако (16dp) -->
+            <!-- Карточка: Резервное копирование и облако (8dp) -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/card_settings_backup"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="16dp"
                 app:cardBackgroundColor="?attr/colorSurface"
-                app:cardCornerRadius="16dp"
+                app:cardCornerRadius="8dp"
                 app:cardElevation="0dp"
                 app:strokeColor="?attr/colorOutline"
                 app:strokeWidth="1dp">
@@ -697,13 +697,13 @@
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Карточка: О приложении (16dp) -->
+            <!-- Карточка: О приложении (8dp) -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="16dp"
                 app:cardBackgroundColor="?attr/colorSurface"
-                app:cardCornerRadius="16dp"
+                app:cardCornerRadius="8dp"
                 app:cardElevation="0dp"
                 app:strokeColor="?attr/colorOutline"
                 app:strokeWidth="1dp">

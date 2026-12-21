@@ -8,136 +8,88 @@
     android:layout_height="match_parent"
     tools:context=".ui.MainActivity">
 
-    <!-- Верхний блок: шапка (лого + название профиля + смена роли + настройки) и компактная панель действий -->
-    <LinearLayout
-        android:id="@+id/top_bar"
-        android:layout_width="0dp"
+    <!-- FAB настроек: справа вверху -->
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/btn_settings"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="12dp"
+        android:contentDescription="Настройки"
+        app:backgroundTint="@color/orange"
+        app:fabSize="mini"
+        app:srcCompat="@drawable/ic_settings"
+        app:tint="@color/white"
         app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Смена пользователя с именем текущего профиля: показывается, только если включён вход по PIN -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_switch_user"
+        style="@style/Widget.MaterialComponents.Button"
+        android:layout_width="wrap_content"
+        android:layout_height="0dp"
+        android:layout_marginEnd="8dp"
+        android:contentDescription="@string/access_switch_user"
+        android:ellipsize="end"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:maxLines="1"
+        android:maxWidth="136dp"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:textAllCaps="false"
+        android:textColor="@color/white"
+        android:textSize="12sp"
+        android:visibility="gone"
+        app:backgroundTint="@color/orange"
+        app:cornerRadius="20dp"
+        app:icon="@drawable/ic_user"
+        app:iconGravity="textStart"
+        app:iconPadding="4dp"
+        app:iconSize="16dp"
+        app:iconTint="@color/white"
+        app:layout_constraintBottom_toBottomOf="@id/btn_settings"
+        app:layout_constraintEnd_toStartOf="@id/btn_settings"
+        app:layout_constraintTop_toTopOf="@id/btn_settings" />
+
+    <!-- Кнопка отчёта -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_shift_report"
+        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="8dp"
+        android:text="@string/order_create_report"
+        android:textAllCaps="false"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/btn_settings"
+        app:layout_constraintEnd_toStartOf="@id/btn_switch_user"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
+        app:layout_constraintTop_toTopOf="@id/btn_settings"
+        app:layout_goneMarginEnd="8dp" />
 
-        <!-- Шапка экрана -->
-        <LinearLayout
-            android:id="@+id/header_bar"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="12dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="6dp">
+    <!-- Кнопка истории изменений (Склад / Клиенты) -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_history"
+        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="8dp"
+        android:text="@string/history_button_title"
+        android:textAllCaps="false"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/btn_settings"
+        app:layout_constraintEnd_toStartOf="@id/btn_switch_user"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="@id/btn_settings"
+        app:layout_goneMarginEnd="8dp" />
 
-            <ImageView
-                android:id="@+id/iv_app_icon"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:importantForAccessibility="no"
-                android:scaleType="fitCenter"
-                android:src="@mipmap/ic_launcher" />
-
-            <!-- Название активного профиля / приложения в одну строку с автоподбором кегля -->
-            <androidx.appcompat.widget.AppCompatTextView
-                android:id="@+id/tv_header_title"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_marginStart="10dp"
-                android:layout_marginEnd="8dp"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:gravity="center_vertical"
-                android:maxLines="1"
-                android:text="@string/app_name"
-                android:textColor="?attr/colorOnSurface"
-                android:textStyle="bold"
-                app:autoSizeMaxTextSize="20sp"
-                app:autoSizeMinTextSize="12sp"
-                app:autoSizeStepGranularity="1sp"
-                app:autoSizeTextType="uniform" />
-
-            <!-- Смена пользователя с именем текущей роли: видна только при включённом входе по PIN/ролям -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_switch_user"
-                style="@style/Widget.MaterialComponents.Button"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:layout_marginEnd="8dp"
-                android:contentDescription="@string/access_switch_user"
-                android:ellipsize="end"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:maxWidth="132dp"
-                android:maxLines="1"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:textAllCaps="false"
-                android:textColor="@color/white"
-                android:textSize="12sp"
-                android:visibility="gone"
-                app:backgroundTint="@color/orange"
-                app:cornerRadius="20dp"
-                app:icon="@drawable/ic_user"
-                app:iconGravity="textStart"
-                app:iconPadding="4dp"
-                app:iconSize="16dp"
-                app:iconTint="@color/white" />
-
-            <!-- Квадратная кнопка настроек 44×44 dp с прозрачным фоном и оранжевой обводкой 1.5 dp -->
-            <ImageButton
-                android:id="@+id/btn_settings"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:background="@drawable/bg_square_accent_btn"
-                android:contentDescription="@string/settings_title"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_settings"
-                app:tint="@color/orange" />
-
-        </LinearLayout>
-
-        <!-- Компактная панель действий текущей вкладки (не сжимает заголовок шапки) -->
-        <FrameLayout
-            android:id="@+id/action_bar"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="4dp"
-            android:visibility="gone">
-
-            <!-- Кнопка отчёта (вкладка Заказы при наличии права REPORTS) -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_shift_report"
-                style="@style/Widget.FixList.Button.OutlinedAction"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minHeight="40dp"
-                android:text="@string/order_create_report"
-                android:visibility="gone" />
-
-            <!-- Кнопка истории изменений (вкладки Склад / Клиенты) -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_history"
-                style="@style/Widget.FixList.Button.OutlinedAction"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minHeight="40dp"
-                android:text="@string/history_button_title"
-                android:visibility="gone" />
-
-        </FrameLayout>
-
-    </LinearLayout>
-
-    <!-- ViewPager2 для переключения между вкладками -->
+    <!-- ✅ ViewPager2 для свайпа между вкладками -->
     <androidx.viewpager2.widget.ViewPager2
         android:id="@+id/view_pager"
         android:layout_width="0dp"
@@ -145,7 +97,7 @@
         app:layout_constraintBottom_toTopOf="@id/bottom_navigation"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/top_bar" />
+        app:layout_constraintTop_toBottomOf="@id/btn_settings" />
 
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottom_navigation"
