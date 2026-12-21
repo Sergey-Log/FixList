@@ -144,4 +144,23 @@ public class AccessPolicyTest {
         assertFalse(AccessPolicy.isTabAllowed(null, AccessPolicy.TAB_ORDERS));
         assertEquals(-1, AccessPolicy.firstAllowedTab(null));
     }
+
+    @Test
+    public void disabledStockHidesWarehouseTabEvenForOwner() {
+        AccessUser owner = AccessUser.owner("Владелец");
+        assertFalse(AccessPolicy.isTabAllowed(owner, AccessPolicy.TAB_WAREHOUSE, false));
+        assertTrue(AccessPolicy.isTabAllowed(owner, AccessPolicy.TAB_ORDERS, false));
+        assertTrue(AccessPolicy.isTabAllowed(owner, AccessPolicy.TAB_CLIENTS, false));
+        assertFalse(AccessPolicy.allTabsAllowed(owner, false));
+        assertEquals(AccessPolicy.TAB_ORDERS, AccessPolicy.firstAllowedTab(owner, false));
+
+        AccessUser stockOnly = AccessUser.employee(1, "Склад", Permission.STOCK_VIEW.mask());
+        assertFalse(AccessPolicy.isTabAllowed(stockOnly, AccessPolicy.TAB_WAREHOUSE, false));
+        assertEquals(-1, AccessPolicy.firstAllowedTab(stockOnly, false));
+
+        AccessUser stockAndClients = AccessUser.employee(
+                2, "Кладовщик", Permission.STOCK_VIEW.mask() | Permission.CLIENTS_VIEW.mask());
+        assertEquals(AccessPolicy.TAB_CLIENTS, AccessPolicy.firstAllowedTab(stockAndClients, false));
+        assertEquals(AccessPolicy.TAB_WAREHOUSE, AccessPolicy.firstAllowedTab(stockAndClients, true));
+    }
 }

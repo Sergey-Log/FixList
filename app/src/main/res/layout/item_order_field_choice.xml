@@ -1,17 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Поле карточки заказа «выбор из списка»: выпадающий список без ручного ввода. -->
+<!-- Поле карточки заказа «выбор из списка»: цельный выпадающий список без ручного ввода и дублирования выбранного пункта. -->
 <com.google.android.material.textfield.TextInputLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/order_field_layout"
     style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="8dp">
+    android:layout_marginBottom="8dp"
+    app:boxStrokeColor="@color/orange">
 
-    <com.google.android.material.textfield.MaterialAutoCompleteTextView
+    <com.fixlist.ui.common.SeamlessDropdownView
         android:id="@+id/order_field_choice"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:importantForAutofill="no"
-        android:inputType="none" />
+        android:inputType="none"
+        android:minHeight="52dp"
+        android:paddingStart="16dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="14dp"
+        android:textSize="16sp" />
 </com.google.android.material.textfield.TextInputLayout>

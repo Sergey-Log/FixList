@@ -101,20 +101,42 @@ public final class AccessPolicy {
     }
 
     /**
+     * Доступна ли вкладка главного экрана с учётом прав пользователя и флага {@code useStock}
+     * активного профиля бизнеса. При {@code useStock == false} вкладка «Склад» скрыта даже у владельца.
+     */
+    public static boolean isTabAllowed(AccessUser user, int position, boolean useStock) {
+        if (position == TAB_WAREHOUSE && !useStock) return false;
+        return isTabAllowed(user, position);
+    }
+
+    /**
      * Первая доступная вкладка для перехода: приоритет «Заказы», затем «Склад», затем «Клиенты».
      * Возвращает -1, если пользователю не открыт ни один раздел.
      */
     public static int firstAllowedTab(AccessUser user) {
-        if (isTabAllowed(user, TAB_ORDERS)) return TAB_ORDERS;
-        if (isTabAllowed(user, TAB_WAREHOUSE)) return TAB_WAREHOUSE;
-        if (isTabAllowed(user, TAB_CLIENTS)) return TAB_CLIENTS;
+        return firstAllowedTab(user, true);
+    }
+
+    /**
+     * Первая доступная вкладка с учётом флага {@code useStock} активного профиля.
+     * Возвращает -1, если пользователю не открыт ни один раздел.
+     */
+    public static int firstAllowedTab(AccessUser user, boolean useStock) {
+        if (isTabAllowed(user, TAB_ORDERS, useStock)) return TAB_ORDERS;
+        if (isTabAllowed(user, TAB_WAREHOUSE, useStock)) return TAB_WAREHOUSE;
+        if (isTabAllowed(user, TAB_CLIENTS, useStock)) return TAB_CLIENTS;
         return -1;
     }
 
     /** Открыты ли пользователю все три вкладки (тогда можно свободно листать свайпом). */
     public static boolean allTabsAllowed(AccessUser user) {
-        return isTabAllowed(user, TAB_WAREHOUSE)
-                && isTabAllowed(user, TAB_ORDERS)
-                && isTabAllowed(user, TAB_CLIENTS);
+        return allTabsAllowed(user, true);
+    }
+
+    /** Открыты ли все три вкладки с учётом флага {@code useStock} (если склад отключён, свайп запрещён). */
+    public static boolean allTabsAllowed(AccessUser user, boolean useStock) {
+        return isTabAllowed(user, TAB_WAREHOUSE, useStock)
+                && isTabAllowed(user, TAB_ORDERS, useStock)
+                && isTabAllowed(user, TAB_CLIENTS, useStock);
     }
 }

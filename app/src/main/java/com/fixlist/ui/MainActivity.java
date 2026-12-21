@@ -1,10 +1,16 @@
 package com.fixlist.ui;
 
+import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.view.MenuItem;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.view.MenuItem;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.ImageButton;
+import android.widget.TextView;
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
@@ -27,20 +33,27 @@ import com.fixlist.ui.orders.OrdersFragment;
 import com.fixlist.ui.parts.PartsFragment;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
 public class MainActivity extends AppCompatActivity {
 
+    private static final float ENTRANCE_SHIFT_DP = 20f;
+    private static final long ENTRANCE_STAGGER_MS = 80L;
+    private static final long ENTRANCE_DURATION_MS = 380L;
+
+    private View topBar;
+    private View actionBar;
+    private TextView tvHeaderTitle;
     private BottomNavigationView bottomNavigation;
     private ViewPager2 viewPager;
-    private FloatingActionButton btnSettings;
+    private ImageButton btnSettings;
     private MaterialButton btnShiftReport;
     private MaterialButton btnHistory;
     private androidx.appcompat.app.AlertDialog noSectionsDialog;
+    private boolean pendingEntranceAnimation;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        // ✅ Применяем тему ДО super.onCreate()
+        // Применяем тему и язык ДО super.onCreate()
         applySavedTheme();
         applySavedLocale();
         super.onCreate(savedInstanceState);
@@ -53,6 +66,8 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
+        pendingEntranceAnimation = (savedInstanceState == null);
+
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
 
@@ -64,14 +79,14 @@ public class MainActivity extends AppCompatActivity {
         });
 
         // Инициализация Views
+        topBar = findViewById(R.id.top_bar);
+        actionBar = findViewById(R.id.action_bar);
+        tvHeaderTitle = findViewById(R.id.tv_header_title);
         bottomNavigation = findViewById(R.id.bottom_navigation);
         viewPager = findViewById(R.id.view_pager);
         btnSettings = findViewById(R.id.btn_settings);
         btnShiftReport = findViewById(R.id.btn_shift_report);
         btnHistory = findViewById(R.id.btn_history);
-
-        // Регистрация launcher для экспорта/импорта БД
-
 
         // Кнопка настроек → открывает SettingsActivity
         btnSettings.setOnClickListener(v ->
@@ -162,14 +177,10 @@ public class MainActivity extends AppCompatActivity {
         MainPagerAdapter adapter = new MainPagerAdapter(this);
         viewPager.setAdapter(adapter);
 
-        // Включаем свайп (по умолчанию true)
+        // Включаем свайп (по умолчанию true; далее ограничивается в applyAccessPermissions)
         viewPager.setUserInputEnabled(true);
     }
 
-    /**
-     * Связывает BottomNavigation с ViewPager2.
-     * Нажатие на иконку → переключает страницу.
-     */
     /**
      * Вход при запуске: если включён PIN владельца или есть сотрудники с доступом, до входа содержимое
      * скрыто и показан выбор пользователя с PIN. Иначе приложение открывается как раньше, от имени владельца.
@@ -183,13 +194,57 @@ public class MainActivity extends AppCompatActivity {
             root.setVisibility(View.VISIBLE);
             com.fixlist.ui.access.AccessUi.refreshSwitchButton(this, switchUser);
             applyAccessPermissions();
+            runEntranceAnimationIfNeeded();
         });
+    }
+
+    /**
+     * Плавное поочерёдное появление шапки, контента и нижней навигации при холодном запуске.
+     * Уважает системные настройки анимаций (ANIMATOR_DURATION_SCALE / areAnimatorsEnabled).
+     */
+    private void runEntranceAnimationIfNeeded() {
+        if (!pendingEntranceAnimation) return;
+        pendingEntranceAnimation = false;
+        if (!areSystemAnimationsEnabled()) return;
+
+        float shiftPx = ENTRANCE_SHIFT_DP * getResources().getDisplayMetrics().density;
+        DecelerateInterpolator interpolator = new DecelerateInterpolator();
+        View[] targets = new View[] { topBar, viewPager, bottomNavigation };
+        int step = 0;
+        for (View target : targets) {
+            if (target == null || target.getVisibility() != View.VISIBLE) continue;
+            target.animate().cancel();
+            target.setAlpha(0f);
+            target.setTranslationY(shiftPx);
+            target.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setStartDelay(step * ENTRANCE_STAGGER_MS)
+                    .setDuration(ENTRANCE_DURATION_MS)
+                    .setInterpolator(interpolator)
+                    .withEndAction(() -> {
+                        target.setAlpha(1f);
+                        target.setTranslationY(0f);
+                    })
+                    .start();
+            step++;
+        }
+    }
+
+    /** Проверяет, включены ли системные анимации устройства. */
+    private boolean areSystemAnimationsEnabled() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ValueAnimator.areAnimatorsEnabled()) {
+            return false;
+        }
+        float scale = Settings.Global.getFloat(
+                getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        return scale > 0f;
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        // Владелец мог переименовать вкладки в редакторе профиля (Настройки → Поля карточки заказа).
+        // Владелец мог переименовать вкладки, сменить профиль бизнеса или выключить склад в настройках.
         applyTerms();
         // ...и включить или выключить вход по PIN в настройках.
         if (AccessManager.isLoggedIn()) {
@@ -198,22 +253,40 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Применяет права текущего пользователя ко вкладкам, свайпу, кнопкам шапки и открытым фрагментам. */
+    /** Читает активный профиль бизнеса из SharedPreferences. */
+    private BusinessProfile loadActiveProfile() {
+        return ProfileStore.load(getSharedPreferences(ProfileStore.PREFS_NAME, MODE_PRIVATE));
+    }
+
+    /** Включён ли модуль «Склад» в активном профиле бизнеса. */
+    private boolean isStockEnabled() {
+        return loadActiveProfile().useStock;
+    }
+
+    /** Применяет права текущего пользователя и флаг useStock ко вкладкам, свайпу, кнопкам и фрагментам. */
     private void applyAccessPermissions() {
         if (bottomNavigation == null || viewPager == null) return;
         AccessUser user = AccessManager.current();
+        boolean useStock = isStockEnabled();
 
         MenuItem warehouseItem = bottomNavigation.getMenu().findItem(R.id.nav_warehouse);
-        if (warehouseItem != null) warehouseItem.setVisible(user.can(Permission.STOCK_VIEW));
+        if (warehouseItem != null) {
+            warehouseItem.setVisible(AccessPolicy.isTabAllowed(user, AccessPolicy.TAB_WAREHOUSE, useStock));
+        }
         MenuItem ordersItem = bottomNavigation.getMenu().findItem(R.id.nav_orders);
-        if (ordersItem != null) ordersItem.setVisible(user.can(Permission.ORDERS_VIEW));
+        if (ordersItem != null) {
+            ordersItem.setVisible(AccessPolicy.isTabAllowed(user, AccessPolicy.TAB_ORDERS, useStock));
+        }
         MenuItem clientsItem = bottomNavigation.getMenu().findItem(R.id.nav_clients);
-        if (clientsItem != null) clientsItem.setVisible(user.can(Permission.CLIENTS_VIEW));
+        if (clientsItem != null) {
+            clientsItem.setVisible(AccessPolicy.isTabAllowed(user, AccessPolicy.TAB_CLIENTS, useStock));
+        }
 
-        int firstAllowed = AccessPolicy.firstAllowedTab(user);
+        int firstAllowed = AccessPolicy.firstAllowedTab(user, useStock);
         if (firstAllowed < 0) {
             viewPager.setVisibility(View.GONE);
             bottomNavigation.setVisibility(View.GONE);
+            if (actionBar != null) actionBar.setVisibility(View.GONE);
             btnShiftReport.setVisibility(View.GONE);
             btnHistory.setVisibility(View.GONE);
             showNoSectionsDialog();
@@ -226,10 +299,10 @@ public class MainActivity extends AppCompatActivity {
         viewPager.setVisibility(View.VISIBLE);
         bottomNavigation.setVisibility(View.VISIBLE);
         // Свайп оставляем только если открыты все три раздела, чтобы свайпом нельзя было попасть на скрытую вкладку.
-        viewPager.setUserInputEnabled(AccessPolicy.allTabsAllowed(user));
+        viewPager.setUserInputEnabled(AccessPolicy.allTabsAllowed(user, useStock));
 
         int currentPos = viewPager.getCurrentItem();
-        if (!AccessPolicy.isTabAllowed(user, currentPos)) {
+        if (!AccessPolicy.isTabAllowed(user, currentPos, useStock)) {
             currentPos = firstAllowed;
             viewPager.setCurrentItem(currentPos, false);
             bottomNavigation.setSelectedItemId(menuIdForPosition(currentPos));
@@ -262,11 +335,14 @@ public class MainActivity extends AppCompatActivity {
 
     private void updateTopBarButtons(int position) {
         if (position == AccessPolicy.TAB_ORDERS) {
-            btnShiftReport.setVisibility(AccessManager.can(Permission.REPORTS) ? View.VISIBLE : View.GONE);
+            boolean showReport = AccessManager.can(Permission.REPORTS);
+            btnShiftReport.setVisibility(showReport ? View.VISIBLE : View.GONE);
             btnHistory.setVisibility(View.GONE);
+            if (actionBar != null) actionBar.setVisibility(showReport ? View.VISIBLE : View.GONE);
         } else {
             btnShiftReport.setVisibility(View.GONE);
             btnHistory.setVisibility(View.VISIBLE);
+            if (actionBar != null) actionBar.setVisibility(View.VISIBLE);
         }
     }
 
@@ -279,17 +355,36 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Подставляет названия вкладок «Заказы» и «Клиенты» из профиля бизнеса. */
+    /** Подставляет названия вкладок «Склад», «Заказы», «Клиенты» и заголовок шапки из профиля бизнеса. */
     private void applyTerms() {
         if (bottomNavigation == null) return;   // onCreate мог завершиться раньше (например, переход на онбординг)
-        BusinessProfile profile = ProfileStore.load(getSharedPreferences(ProfileStore.PREFS_NAME, MODE_PRIVATE));
+        BusinessProfile profile = loadActiveProfile();
         String lang = OrderFormBuilder.detectLang(this);
+
+        MenuItem warehouse = bottomNavigation.getMenu().findItem(R.id.nav_warehouse);
+        if (warehouse != null) warehouse.setTitle(Terms.resolve(this, profile, Terms.STOCK, lang));
         MenuItem orders = bottomNavigation.getMenu().findItem(R.id.nav_orders);
         if (orders != null) orders.setTitle(Terms.resolve(this, profile, Terms.ORDERS, lang));
         MenuItem clients = bottomNavigation.getMenu().findItem(R.id.nav_clients);
         if (clients != null) clients.setTitle(Terms.resolve(this, profile, Terms.CLIENTS, lang));
+
+        if (tvHeaderTitle != null) {
+            String name = profile.displayName(lang);
+            String emoji = profile.emoji != null ? profile.emoji.trim() : "";
+            String title;
+            if (!name.isEmpty()) {
+                title = !emoji.isEmpty() ? (emoji + " " + name) : name;
+            } else {
+                title = getString(R.string.app_name);
+            }
+            tvHeaderTitle.setText(title);
+        }
     }
 
+    /**
+     * Связывает BottomNavigation с ViewPager2.
+     * Нажатие на вкладку → переключает страницу (если вкладка разрешена).
+     */
     private void setupBottomNavigation() {
         bottomNavigation.setOnItemSelectedListener(item -> {
             int position;
@@ -303,7 +398,12 @@ public class MainActivity extends AppCompatActivity {
             } else {
                 return false;
             }
-            if (AccessManager.isLoggedIn() && !AccessPolicy.isTabAllowed(AccessManager.current(), position)) {
+            boolean useStock = isStockEnabled();
+            if (position == AccessPolicy.TAB_WAREHOUSE && !useStock) {
+                return false;
+            }
+            if (AccessManager.isLoggedIn()
+                    && !AccessPolicy.isTabAllowed(AccessManager.current(), position, useStock)) {
                 return false;
             }
             updateTopBarButtons(position);
@@ -322,8 +422,10 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageSelected(int position) {
                 super.onPageSelected(position);
-                if (AccessManager.isLoggedIn() && !AccessPolicy.isTabAllowed(AccessManager.current(), position)) {
-                    int fallback = AccessPolicy.firstAllowedTab(AccessManager.current());
+                boolean useStock = isStockEnabled();
+                if (AccessManager.isLoggedIn()
+                        && !AccessPolicy.isTabAllowed(AccessManager.current(), position, useStock)) {
+                    int fallback = AccessPolicy.firstAllowedTab(AccessManager.current(), useStock);
                     if (fallback >= 0) viewPager.setCurrentItem(fallback, false);
                     return;
                 }

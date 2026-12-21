@@ -7,18 +7,19 @@ import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.LayoutInflater;
-import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
-import android.widget.AutoCompleteTextView;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+
+import androidx.annotation.Nullable;
 
 import com.fixlist.R;
 import com.fixlist.profile.BusinessProfile;
 import com.fixlist.profile.FieldDef;
 import com.fixlist.profile.FieldType;
 import com.fixlist.profile.OrderFieldCodec;
+import com.fixlist.ui.common.SeamlessDropdownHelper;
+import com.fixlist.ui.common.SeamlessDropdownView;
 import com.google.android.material.textfield.TextInputLayout;
 
 import java.util.ArrayList;
@@ -46,6 +47,11 @@ public final class OrderFormBuilder {
         String value = "";
         /** Варианты поля «выбор» в порядке показа в списке (без пункта «Не выбрано»). */
         List<FieldDef.Option> options = new ArrayList<>();
+        /** Есть ли пункт «Не выбрано» на нулевой позиции списка (для необязательных полей выбора). */
+        boolean choiceHasNone = false;
+        /** Хелпер цельного выпадающего списка для полей типа CHOICE. */
+        @Nullable
+        SeamlessDropdownHelper dropdownHelper;
 
         FieldView(FieldDef def, TextInputLayout layout, EditText edit) {
             this.def = def;
@@ -104,7 +110,9 @@ public final class OrderFormBuilder {
         Map<String, String> result = new LinkedHashMap<>();
         for (FieldView fv : views.values()) {
             String v;
-            if (fv.def.type == FieldType.CHOICE || fv.def.type == FieldType.DATE) {
+            if (fv.def.type == FieldType.CHOICE) {
+                v = resolveChoiceValue(fv);
+            } else if (fv.def.type == FieldType.DATE) {
                 v = fv.value;
             } else {
                 v = fv.edit.getText() != null ? fv.edit.getText().toString() : "";
@@ -112,6 +120,24 @@ public final class OrderFormBuilder {
             result.put(fv.def.key, v != null ? v.trim() : "");
         }
         return result;
+    }
+
+    /**
+     * Читает актуальное значение поля CHOICE. Приоритет у {@link SeamlessDropdownHelper#getSelectedIndex()},
+     * так как индекс обновляется синхронно при клике (до отложенного post-колбэка).
+     * Если выбран «Не выбрано» (индекс 0 при choiceHasNone), возвращает пустую строку.
+     */
+    private String resolveChoiceValue(FieldView fv) {
+        if (fv.dropdownHelper != null) {
+            int selected = fv.dropdownHelper.getSelectedIndex();
+            if (selected >= 0) {
+                int optIdx = fv.choiceHasNone ? selected - 1 : selected;
+                return (optIdx >= 0 && optIdx < fv.options.size())
+                        ? fv.options.get(optIdx).id
+                        : "";
+            }
+        }
+        return fv.value;
     }
 
     /**
@@ -199,17 +225,29 @@ public final class OrderFormBuilder {
 
     private void setupChoice(final FieldView fv) {
         fv.options = new ArrayList<>(fv.def.options);
-        final boolean hasNone = !fv.def.required;
+        fv.choiceHasNone = !fv.def.required;
         List<String> labels = new ArrayList<>();
-        if (hasNone) labels.add(context.getString(R.string.field_choice_none));
+        if (fv.choiceHasNone) labels.add(context.getString(R.string.field_choice_none));
         for (FieldDef.Option o : fv.options) labels.add(o.label(lang));
 
-        AutoCompleteTextView dropdown = (AutoCompleteTextView) fv.edit;
-        dropdown.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_dropdown_item_1line, labels));
-        dropdown.setOnItemClickListener((parent, view, position, id) -> {
-            int index = hasNone ? position - 1 : position;
-            setValue(fv, index >= 0 && index < fv.options.size() ? fv.options.get(index).id : "");
-        });
+        // Для необязательного поля сразу выделяем «Не выбрано» (индекс 0), чтобы в раскрытом меню
+        // не дублировался этот пункт и показывались только реальные варианты; при выборе варианта
+        // «Не выбрано» появится в списке, позволяя сбросить выбор. Для обязательного поля индекс -1.
+        int initialIndex = fv.choiceHasNone ? 0 : -1;
+        SeamlessDropdownView dropdown = (SeamlessDropdownView) fv.edit;
+        fv.dropdownHelper = SeamlessDropdownHelper.bind(
+                fv.layout,
+                dropdown,
+                labels,
+                initialIndex,
+                (index, label) -> {
+                    int optIdx = fv.choiceHasNone ? index - 1 : index;
+                    fv.value = (optIdx >= 0 && optIdx < fv.options.size())
+                            ? fv.options.get(optIdx).id
+                            : "";
+                    fv.layout.setError(null);
+                }
+        );
     }
 
     private void clearErrorOnTyping(final FieldView fv) {
@@ -225,8 +263,7 @@ public final class OrderFormBuilder {
         fv.layout.setError(null);
         switch (fv.def.type) {
             case CHOICE:
-                // false = не запускать фильтрацию списка по вставленному тексту
-                ((AutoCompleteTextView) fv.edit).setText(OrderFieldCodec.displayValue(fv.def, value, lang), false);
+                applyChoiceValue(fv, value);
                 break;
             case DATE:
                 fv.edit.setText(OrderFieldCodec.displayValue(fv.def, value, lang));
@@ -236,6 +273,31 @@ public final class OrderFormBuilder {
                 fv.edit.setText(value);
                 break;
         }
+    }
+
+    /** Применяет сохранённое значение (id варианта, пустую строку или устаревший текст) к цельному списку. */
+    private void applyChoiceValue(FieldView fv, String value) {
+        if (fv.dropdownHelper == null) return;
+        if (value == null || value.isEmpty()) {
+            fv.dropdownHelper.setSelectedIndex(fv.choiceHasNone ? 0 : -1);
+            return;
+        }
+        int matchedOptionIndex = -1;
+        for (int i = 0; i < fv.options.size(); i++) {
+            if (fv.options.get(i).id.equals(value)) {
+                matchedOptionIndex = i;
+                break;
+            }
+        }
+        if (matchedOptionIndex >= 0) {
+            int listIndex = fv.choiceHasNone ? matchedOptionIndex + 1 : matchedOptionIndex;
+            fv.dropdownHelper.setSelectedIndex(listIndex);
+            return;
+        }
+        // Вариант был удалён из профиля либо хранится старый сырой текст: не теряем fv.value до явного выбора.
+        fv.dropdownHelper.setSelectedIndex(-1);
+        String displayed = OrderFieldCodec.displayValue(fv.def, value, lang);
+        fv.dropdownHelper.getDropdownView().setText(displayed, false);
     }
 
     /** Подпись поля в форме: базовая подпись, а звёздочка ставится по флагу required. */

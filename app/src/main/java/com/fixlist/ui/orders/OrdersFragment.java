@@ -1484,6 +1484,20 @@ public class OrdersFragment extends Fragment {
         android.widget.Button btnAddManualPart = form.findViewById(R.id.btn_add_manual_part);
         btnAddManualPart.setOnClickListener(v -> showAddManualPartDialog(selectedParts, textSelectedParts, markPartsModified));
 
+        // Если в профиле заказа отключён склад (useStock == false), скрываем кнопки выбора запчастей.
+        // Список выбранных запчастей скрываем только если он пуст — у старых заказов с запчастями
+        // показываем сохранённые позиции, чтобы данные не потерялись при редактировании.
+        boolean useStock = isStockEnabledForOrder(order, orderForm != null ? orderForm.getProfile() : null);
+        if (!useStock) {
+            btnSelectParts.setVisibility(View.GONE);
+            btnAddManualPart.setVisibility(View.GONE);
+            textSelectedParts.setVisibility(selectedParts.isEmpty() ? View.GONE : View.VISIBLE);
+        } else {
+            btnSelectParts.setVisibility(View.VISIBLE);
+            btnAddManualPart.setVisibility(View.VISIBLE);
+            textSelectedParts.setVisibility(View.VISIBLE);
+        }
+
         AlertDialog dialog = new AlertDialog.Builder(requireContext())
                 .setTitle(isEdit ? getString(R.string.order_edit_title) : getString(R.string.order_create_title))
                 .setView(form)
@@ -2040,8 +2054,7 @@ public class OrdersFragment extends Fragment {
         header.append(getString(R.string.order_detail_client, order.getClientName())).append("\n");
 
         StringBuilder body = new StringBuilder();
-        body.append(getString(R.string.order_detail_device, order.getDeviceInfo())).append("\n\n");
-        body.append(getString(R.string.order_detail_problem, order.getProblem())).append("\n\n");
+        appendOrderFields(body, order, true);
         body.append(getString(R.string.order_detail_status, Order.getStatusText(requireContext(), order.getStatus()))).append("\n");
         body.append(getString(R.string.order_payment_label, Order.getPaymentStatusText(requireContext(), order.getPaymentStatus()))).append("\n");
         body.append(getString(R.string.order_detail_created_at, formatTime(order.getCreatedAt()))).append("\n");
@@ -2064,6 +2077,7 @@ public class OrdersFragment extends Fragment {
         }
         body.append("\n");
 
+        boolean useStock = isStockEnabledForOrder(order, null);
         if (items != null && !items.isEmpty()) {
             body.append(getString(R.string.order_detail_parts)).append("\n");
             double partsTotal = 0;
@@ -2076,7 +2090,7 @@ public class OrdersFragment extends Fragment {
             }
             totalAmount += partsTotal;
             body.append("\n");
-        } else {
+        } else if (useStock) {
             body.append(getString(R.string.order_detail_no_parts)).append("\n\n");
         }
 
@@ -2317,12 +2331,7 @@ public class OrdersFragment extends Fragment {
         if (order.getClientPhone() != null && !order.getClientPhone().trim().isEmpty()) {
             sb.append(getString(R.string.order_detail_phone, order.getClientPhone().trim())).append("\n");
         }
-        if (order.getDeviceInfo() != null && !order.getDeviceInfo().trim().isEmpty()) {
-            sb.append(getString(R.string.order_detail_device, order.getDeviceInfo().trim())).append("\n");
-        }
-        if (order.getProblem() != null && !order.getProblem().trim().isEmpty()) {
-            sb.append(getString(R.string.order_detail_problem, order.getProblem().trim())).append("\n");
-        }
+        appendOrderFields(sb, order, false);
         sb.append(getString(R.string.order_detail_status, Order.getStatusText(requireContext(), order.getStatus()))).append("\n");
         sb.append(getString(R.string.order_payment_label, Order.getPaymentStatusText(requireContext(), order.getPaymentStatus()))).append("\n");
         if (order.getDueAt() != null) {
@@ -2396,5 +2405,75 @@ public class OrdersFragment extends Fragment {
             return String.valueOf((long) amount);
         }
         return String.valueOf(amount);
+    }
+
+    /**
+     * Проверяет, включён ли склад для указанного заказа.
+     * Для заказа из существующего профиля берётся {@code useStock} этого профиля; если заказ новый
+     * или его пользовательский профиль был удалён — берётся {@code useStock} текущего активного профиля.
+     */
+    private boolean isStockEnabledForOrder(@Nullable Order order, @Nullable BusinessProfile formProfile) {
+        SharedPreferences prefs = requireContext().getSharedPreferences(ProfileStore.PREFS_NAME, Context.MODE_PRIVATE);
+        if (order == null) {
+            return formProfile != null ? formProfile.useStock : ProfileStore.load(prefs).useStock;
+        }
+        String presetKey = OrderFieldCodec.presetOf(order);
+        if (presetKey != null && ProfileStore.exists(prefs, presetKey)) {
+            if (formProfile != null && presetKey.equals(formProfile.presetKey)) {
+                return formProfile.useStock;
+            }
+            return ProfileStore.load(prefs, presetKey).useStock;
+        }
+        return ProfileStore.load(prefs).useStock;
+    }
+
+    /**
+     * Добавляет в текст деталей заказа или квитанции все заполненные поля заказа без дублирования.
+     * Для заказов с {@code customFields} (в том числе созданных в удалённых кастомных профилях)
+     * использует {@link OrderFieldCodec#readRawDisplayEntries(Order, BusinessProfile, String)}.
+     */
+    private void appendOrderFields(StringBuilder target, Order order, boolean addTrailingBlankLine) {
+        String customFields = order.getCustomFields();
+        if (customFields != null && !customFields.trim().isEmpty()) {
+            SharedPreferences prefs = requireContext().getSharedPreferences(ProfileStore.PREFS_NAME, Context.MODE_PRIVATE);
+            String lang = OrderFormBuilder.detectLang(requireContext());
+            String presetKey = OrderFieldCodec.presetOf(order);
+            BusinessProfile profile = (presetKey != null && ProfileStore.exists(prefs, presetKey))
+                    ? ProfileStore.load(prefs, presetKey)
+                    : null;
+            Map<String, String> entries = OrderFieldCodec.readRawDisplayEntries(order, profile, lang);
+            if (!entries.isEmpty()) {
+                for (Map.Entry<String, String> entry : entries.entrySet()) {
+                    String key = entry.getKey();
+                    String val = entry.getValue();
+                    if (val == null || val.trim().isEmpty()) continue;
+                    if ("deviceInfo".equals(key)) {
+                        target.append(getString(R.string.order_detail_device, val.trim())).append("\n");
+                    } else if ("problem".equals(key)) {
+                        target.append(getString(R.string.order_detail_problem, val.trim())).append("\n");
+                    } else {
+                        target.append(key).append(": ").append(val.trim()).append("\n");
+                    }
+                }
+                if (addTrailingBlankLine) target.append("\n");
+                return;
+            }
+        }
+
+        // Запасной путь для старых заказов без customFields (или если записей нет).
+        String device = order.getDeviceInfo() != null ? order.getDeviceInfo().trim() : "";
+        String problem = order.getProblem() != null ? order.getProblem().trim() : "";
+        boolean appended = false;
+        if (!device.isEmpty()) {
+            target.append(getString(R.string.order_detail_device, device)).append("\n");
+            appended = true;
+        }
+        if (!problem.isEmpty()) {
+            target.append(getString(R.string.order_detail_problem, problem)).append("\n");
+            appended = true;
+        }
+        if (addTrailingBlankLine && appended) {
+            target.append("\n");
+        }
     }
 }
