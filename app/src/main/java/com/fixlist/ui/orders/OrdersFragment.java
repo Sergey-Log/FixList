@@ -38,7 +38,9 @@ import com.fixlist.data.database.entity.Order;
 import com.fixlist.profile.BusinessProfile;
 import com.fixlist.profile.FieldDef;
 import com.fixlist.profile.OrderFieldCodec;
+import com.fixlist.profile.OrderStatuses;
 import com.fixlist.profile.ProfileStore;
+import com.fixlist.profile.StatusDef;
 import com.fixlist.profile.Terms;
 import com.fixlist.data.database.entity.OrderItem;
 import com.fixlist.data.database.model.OrderWithItems;
@@ -209,6 +211,9 @@ public class OrdersFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
+        if (adapter != null) {
+            adapter.setBusinessProfile(loadActiveProfile());
+        }
         applyPermissions();
     }
 
@@ -301,6 +306,8 @@ public class OrdersFragment extends Fragment {
         }
 
         // Пункт: данные для диаграммы «Заказы по статусам».
+        BusinessProfile statusProfile = loadActiveProfile();
+        String statusLang = OrderFormBuilder.detectLang(requireContext());
         int[] statusCounts = new int[5];
         for (OrderWithItems order : filteredOrders) {
             int status = order.order.getStatus();
@@ -309,13 +316,11 @@ public class OrdersFragment extends Fragment {
         java.util.List<String> statusLabels = new java.util.ArrayList<>();
         java.util.List<Float> statusValues = new java.util.ArrayList<>();
         java.util.List<Integer> statusColors = new java.util.ArrayList<>();
-        int[] statusColorRes = new int[]{R.color.status_new, R.color.status_in_progress,
-                R.color.status_waiting, R.color.status_ready, R.color.status_issued};
         for (int status = 0; status < statusCounts.length; status++) {
             if (statusCounts[status] <= 0) continue;
-            statusLabels.add(Order.getStatusText(requireContext(), status));
+            statusLabels.add(OrderStatuses.resolveLabel(requireContext(), statusProfile, status, statusLang));
             statusValues.add((float) statusCounts[status]);
-            statusColors.add(androidx.core.content.ContextCompat.getColor(requireContext(), statusColorRes[status]));
+            statusColors.add(OrderStatuses.resolveColor(requireContext(), statusProfile, status));
         }
 
         StringBuilder sb = new StringBuilder();
@@ -335,7 +340,7 @@ public class OrdersFragment extends Fragment {
             sb.append(getString(R.string.shift_report_order_created, formatTime(order.order.getCreatedAt()))).append("\n");
             // Пункт 10: дата последней смены статуса заказа
             sb.append(getString(R.string.shift_report_order_status_changed,
-                    Order.getStatusText(requireContext(), order.order.getStatus()),
+                    OrderStatuses.resolveLabel(requireContext(), statusProfile, order.order.getStatus(), statusLang),
                     formatTime(order.order.getStatusChangedAt()))).append("\n");
             String problem = order.order.getProblem();
             if (problem != null && !problem.trim().isEmpty()) {
@@ -978,6 +983,7 @@ public class OrdersFragment extends Fragment {
 
     private void setupRecyclerView() {
         adapter = new OrderAdapter(this::showOrderDetails);
+        adapter.setBusinessProfile(loadActiveProfile());
         recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
         recyclerView.setAdapter(adapter);
     }
@@ -1355,10 +1361,18 @@ public class OrdersFragment extends Fragment {
 
         btnAttachPhoto.setOnClickListener(v -> photoPickerLauncher.launch("image/*"));
 
-        ArrayAdapter<CharSequence> statusAdapter = ArrayAdapter.createFromResource(
+        BusinessProfile statusProfile = loadActiveProfile();
+        String statusLang = OrderFormBuilder.detectLang(requireContext());
+        final List<StatusDef> statusOptions = OrderStatuses.selectableStatuses(
+                statusProfile, order != null ? order.getStatus() : -1);
+        List<String> statusLabels = new ArrayList<>(statusOptions.size());
+        for (StatusDef s : statusOptions) {
+            statusLabels.add(OrderStatuses.resolveLabel(requireContext(), statusProfile, s.code, statusLang));
+        }
+        ArrayAdapter<String> statusAdapter = new ArrayAdapter<>(
                 requireContext(),
-                R.array.order_status_labels,
-                android.R.layout.simple_spinner_dropdown_item
+                android.R.layout.simple_spinner_dropdown_item,
+                statusLabels
         );
         spinnerStatus.setAdapter(statusAdapter);
 
@@ -1386,7 +1400,14 @@ public class OrdersFragment extends Fragment {
         if (isEdit) {
             editClientName.setText(order.getClientName());
             editClientPhone.setText(order.getClientPhone());
-            spinnerStatus.setSelection(order.getStatus());
+            int selectedStatusPos = 0;
+            for (int i = 0; i < statusOptions.size(); i++) {
+                if (statusOptions.get(i).code == order.getStatus()) {
+                    selectedStatusPos = i;
+                    break;
+                }
+            }
+            spinnerStatus.setSelection(selectedStatusPos);
             spinnerPaymentStatus.setSelection(order.getPaymentStatus());
             if (order.getWorkPrice() > 0) editWorkPrice.setText(String.valueOf((int) order.getWorkPrice()));
             pendingPhotos.addAll(order.getPhotoPathsList());
@@ -1517,7 +1538,10 @@ public class OrdersFragment extends Fragment {
             String clientPhone = PhoneNumberFormatter.stripSpaces(getTrimmedText(editClientPhone));
             List<String> extraPhonesForClient = com.fixlist.utils.ClientFormHelper.collectExtraPhones(containerExtraPhonesOrder);
             boolean consentObtainedForClient = checkboxConsentOrder.isChecked();
-            int status = spinnerStatus.getSelectedItemPosition();
+            int selectedStatusIdx = spinnerStatus.getSelectedItemPosition();
+            int status = (selectedStatusIdx >= 0 && selectedStatusIdx < statusOptions.size())
+                    ? statusOptions.get(selectedStatusIdx).code
+                    : OrderStatuses.CODE_NEW;
             int paymentStatus = spinnerPaymentStatus.getSelectedItemPosition();
             Integer receivedById = employeeIdFromSpinner(spinnerReceivedBy, employeesHolder[0]);
             Integer completedById = employeeIdFromSpinner(spinnerCompletedBy, employeesHolder[0]);
@@ -2053,13 +2077,16 @@ public class OrdersFragment extends Fragment {
         StringBuilder header = new StringBuilder();
         header.append(getString(R.string.order_detail_client, order.getClientName())).append("\n");
 
+        BusinessProfile statusProfile = loadActiveProfile();
+        String statusLang = OrderFormBuilder.detectLang(requireContext());
+        String statusLabel = OrderStatuses.resolveLabel(requireContext(), statusProfile, order.getStatus(), statusLang);
         StringBuilder body = new StringBuilder();
         appendOrderFields(body, order, true);
-        body.append(getString(R.string.order_detail_status, Order.getStatusText(requireContext(), order.getStatus()))).append("\n");
+        body.append(getString(R.string.order_detail_status, statusLabel)).append("\n");
         body.append(getString(R.string.order_payment_label, Order.getPaymentStatusText(requireContext(), order.getPaymentStatus()))).append("\n");
         body.append(getString(R.string.order_detail_created_at, formatTime(order.getCreatedAt()))).append("\n");
         body.append(getString(R.string.order_detail_status_changed_at,
-                Order.getStatusText(requireContext(), order.getStatus()),
+                statusLabel,
                 formatTime(order.getStatusChangedAt()))).append("\n");
         if (order.getDueAt() != null) {
             String dueLine = getString(R.string.order_detail_due_at, formatTime(order.getDueAt()));
@@ -2332,7 +2359,10 @@ public class OrdersFragment extends Fragment {
             sb.append(getString(R.string.order_detail_phone, order.getClientPhone().trim())).append("\n");
         }
         appendOrderFields(sb, order, false);
-        sb.append(getString(R.string.order_detail_status, Order.getStatusText(requireContext(), order.getStatus()))).append("\n");
+        BusinessProfile statusProfile = loadActiveProfile();
+        String statusLang = OrderFormBuilder.detectLang(requireContext());
+        sb.append(getString(R.string.order_detail_status,
+                OrderStatuses.resolveLabel(requireContext(), statusProfile, order.getStatus(), statusLang))).append("\n");
         sb.append(getString(R.string.order_payment_label, Order.getPaymentStatusText(requireContext(), order.getPaymentStatus()))).append("\n");
         if (order.getDueAt() != null) {
             sb.append(getString(R.string.order_detail_due_at, formatTime(order.getDueAt()))).append("\n");
@@ -2371,12 +2401,28 @@ public class OrdersFragment extends Fragment {
             Toast.makeText(requireContext(), R.string.access_no_permission, Toast.LENGTH_SHORT).show();
             return;
         }
+        final BusinessProfile statusProfile = loadActiveProfile();
+        final String statusLang = OrderFormBuilder.detectLang(requireContext());
+        final List<StatusDef> statusOptions = OrderStatuses.selectableStatuses(statusProfile, order.getStatus());
+        CharSequence[] labels = new CharSequence[statusOptions.size()];
+        int checkedIndex = 0;
+        for (int i = 0; i < statusOptions.size(); i++) {
+            StatusDef s = statusOptions.get(i);
+            labels[i] = OrderStatuses.resolveLabel(requireContext(), statusProfile, s.code, statusLang);
+            if (s.code == order.getStatus()) {
+                checkedIndex = i;
+            }
+        }
         new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.order_status_label)
-                .setSingleChoiceItems(R.array.order_status_labels, order.getStatus(), (dialog, which) -> {
-                    String oldStatusText = Order.getStatusText(requireContext(), order.getStatus());
-                    order.setStatus(which);
-                    String newStatusText = Order.getStatusText(requireContext(), order.getStatus());
+                .setSingleChoiceItems(labels, checkedIndex, (dialog, which) -> {
+                    if (which < 0 || which >= statusOptions.size()) return;
+                    int newCode = statusOptions.get(which).code;
+                    String oldStatusText = OrderStatuses.resolveLabel(
+                            requireContext(), statusProfile, order.getStatus(), statusLang);
+                    order.setStatus(newCode);
+                    String newStatusText = OrderStatuses.resolveLabel(
+                            requireContext(), statusProfile, newCode, statusLang);
                     viewModel.updateOrder(order,
                             () -> {
                                 HistoryLogger.logOrderStatusChanged(requireContext(),
@@ -2391,6 +2437,12 @@ public class OrdersFragment extends Fragment {
                 })
                 .setNegativeButton(R.string.order_cancel, (d, which) -> d.dismiss())
                 .show();
+    }
+
+    /** Загружает текущий активный профиль бизнеса из SharedPreferences. */
+    private BusinessProfile loadActiveProfile() {
+        SharedPreferences prefs = requireContext().getSharedPreferences(ProfileStore.PREFS_NAME, Context.MODE_PRIVATE);
+        return ProfileStore.load(prefs);
     }
 
     @NonNull

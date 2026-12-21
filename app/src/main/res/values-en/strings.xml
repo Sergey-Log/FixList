@@ -775,6 +775,16 @@
     <string name="profile_field_name_en_optional">In English (optional)</string>
     <string name="profile_term_reset">Reset</string>
 
+    <string name="profile_section_statuses">Order statuses</string>
+    <string name="profile_statuses_hint">Rename stages or choose a color. Initial, \"Ready\", and closing statuses are always enabled; intermediate ones can be turned off.</string>
+    <string name="profile_status_role_new">Initial stage (required)</string>
+    <string name="profile_status_role_in_progress">Intermediate stage 1</string>
+    <string name="profile_status_role_waiting">Intermediate stage 2</string>
+    <string name="profile_status_role_ready">Ready stage (required)</string>
+    <string name="profile_status_role_issued">Closing stage (required)</string>
+    <string name="profile_status_color_label">Badge color</string>
+    <string name="profile_status_disabled_badge">disabled</string>
+
     <string name="onboarding_create_custom_title">Create your own profile from scratch</string>
     <string name="onboarding_create_custom_subtitle">Custom order fields, icon, warehouse, and section names</string>
     <string name="onboarding_or_template">Or start with a ready template</string>

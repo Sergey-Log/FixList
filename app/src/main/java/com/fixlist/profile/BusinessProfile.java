@@ -40,6 +40,8 @@ public final class BusinessProfile {
     private final List<FieldDef> fields = new ArrayList<>();
     /** Свои названия (см. {@link Terms}): ключ, {русское, английское}. Пусто = стандартные тексты приложения. */
     private final Map<String, String[]> terms = new LinkedHashMap<>();
+    /** Настраиваемые статусы заказов (всегда 5 элементов с кодами 0..4). */
+    private final List<StatusDef> statuses = new ArrayList<>();
 
     BusinessProfile(String presetKey, List<FieldDef> fields) {
         this(presetKey, BusinessTypes.isCustomId(presetKey), fields);
@@ -49,6 +51,7 @@ public final class BusinessProfile {
         this.presetKey = presetKey;
         this.custom = custom;
         this.fields.addAll(fields);
+        this.statuses.addAll(OrderStatuses.defaultStatuses());
         renumber();
     }
 
@@ -113,6 +116,41 @@ public final class BusinessProfile {
         String e = en != null ? en.trim() : "";
         if (r.isEmpty() && e.isEmpty()) terms.remove(key);
         else terms.put(key, new String[] { r, e });
+    }
+
+    // ------------------------------------------------------------------ статусы заказов
+
+    /** Все 5 статусов заказа (коды 0..4). Список только для чтения. */
+    public List<StatusDef> statuses() {
+        return Collections.unmodifiableList(new ArrayList<>(statuses));
+    }
+
+    /** Статус по коду 0..4, или {@code null} для кода вне диапазона. */
+    public StatusDef status(int code) {
+        if (code < 0 || code >= statuses.size()) return null;
+        return statuses.get(code);
+    }
+
+    /** Включённые статусы заказа в порядке кодов (минимум 3 обязательных: 0, 3, 4). */
+    public List<StatusDef> enabledStatuses() {
+        List<StatusDef> result = new ArrayList<>();
+        for (StatusDef s : statuses) {
+            if (s.enabled) result.add(s);
+        }
+        return result;
+    }
+
+    /**
+     * Обновляет параметры статуса с кодом 0..4.
+     * Неизвестный код игнорируется; обязательные статусы (0, 3, 4) нельзя отключить.
+     */
+    public void setStatus(int code, String nameRu, String nameEn, String colorKey, boolean enabled) {
+        StatusDef target = status(code);
+        if (target == null) return;
+        target.nameRu = cleanLabel(nameRu);
+        target.nameEn = cleanLabel(nameEn);
+        target.colorKey = OrderStatuses.normalizeColorKey(colorKey, code);
+        target.enabled = target.isToggleable() ? enabled : true;
     }
 
     /** Все поля в порядке показа. Список только для чтения, сами поля можно менять. */
@@ -217,6 +255,10 @@ public final class BusinessProfile {
         for (Map.Entry<String, String[]> e : terms.entrySet()) {
             copy.setTerm(e.getKey(), e.getValue()[0], e.getValue()[1]);
         }
+        copy.statuses.clear();
+        for (StatusDef s : statuses) {
+            copy.statuses.add(s.copy());
+        }
         return copy;
     }
 
@@ -268,6 +310,17 @@ public final class BusinessProfile {
                 termsJson.put(e.getKey(), t);
             }
             root.put("terms", termsJson);
+            JSONArray statusesJson = new JSONArray();
+            for (StatusDef s : statuses) {
+                JSONObject so = new JSONObject();
+                so.put("code", s.code);
+                so.put("nameRu", s.nameRu != null ? s.nameRu : "");
+                so.put("nameEn", s.nameEn != null ? s.nameEn : "");
+                so.put("colorKey", OrderStatuses.normalizeColorKey(s.colorKey, s.code));
+                so.put("enabled", s.isToggleable() ? s.enabled : true);
+                statusesJson.put(so);
+            }
+            root.put("statuses", statusesJson);
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -353,6 +406,24 @@ public final class BusinessProfile {
                 for (String key : Terms.keys()) {
                     JSONObject t = termsJson.optJSONObject(key);
                     if (t != null) profile.setTerm(key, cleanLabel(t.optString("ru", "")), cleanLabel(t.optString("en", "")));
+                }
+            }
+
+            // Настраиваемые статусы: в старых JSON ключа statuses нет — остаются 5 стандартных.
+            JSONArray statusesJson = root.optJSONArray("statuses");
+            if (statusesJson != null) {
+                for (int i = 0; i < statusesJson.length(); i++) {
+                    JSONObject so = statusesJson.optJSONObject(i);
+                    if (so == null) continue;
+                    int code = so.optInt("code", -1);
+                    if (code < 0 || code >= OrderStatuses.COUNT) continue;
+                    profile.setStatus(
+                            code,
+                            cleanLabel(so.optString("nameRu", "")),
+                            cleanLabel(so.optString("nameEn", "")),
+                            so.optString("colorKey", ""),
+                            so.optBoolean("enabled", true)
+                    );
                 }
             }
             return profile;

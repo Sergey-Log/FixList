@@ -6,6 +6,7 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
@@ -13,6 +14,8 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.fixlist.R;
 import com.fixlist.data.database.entity.Order;
 import com.fixlist.data.database.model.OrderWithItems;
+import com.fixlist.profile.BusinessProfile;
+import com.fixlist.profile.OrderStatuses;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -25,10 +28,18 @@ import java.util.Locale;
 public class OrderAdapter extends ListAdapter<OrderWithItems, OrderAdapter.OrderViewHolder> {
 
     private OnOrderClickListener onClick;
+    @Nullable
+    private BusinessProfile businessProfile;
 
     public OrderAdapter(OnOrderClickListener onClick) {
         super(DIFF_CALLBACK);
         this.onClick = onClick;
+    }
+
+    /** Обновляет профиль бизнеса для отображения названий и цветов статусов. */
+    public void setBusinessProfile(@Nullable BusinessProfile profile) {
+        this.businessProfile = profile;
+        notifyDataSetChanged();
     }
 
     private static final DiffUtil.ItemCallback<OrderWithItems> DIFF_CALLBACK = new DiffUtil.ItemCallback<OrderWithItems>() {
@@ -56,7 +67,8 @@ public class OrderAdapter extends ListAdapter<OrderWithItems, OrderAdapter.Order
     @Override
     public void onBindViewHolder(@NonNull OrderViewHolder holder, int position) {
         OrderWithItems orderWithItems = getItem(position);
-        holder.bind(orderWithItems);
+        String lang = OrderFormBuilder.detectLang(holder.itemView.getContext());
+        holder.bind(orderWithItems, businessProfile, lang);
 
         holder.itemView.setOnClickListener(v -> {
             if (onClick != null) {
@@ -85,15 +97,17 @@ public class OrderAdapter extends ListAdapter<OrderWithItems, OrderAdapter.Order
             textPaymentBadge = itemView.findViewById(R.id.order_payment_badge);
         }
 
-        void bind(OrderWithItems orderWithItems) {
+        void bind(OrderWithItems orderWithItems, @Nullable BusinessProfile profile, String lang) {
             Order order = orderWithItems.order;
 
             // Клиент
             textClientName.setText(order.getClientName());
 
-            // Статус с цветом
-            textStatusBadge.setText(com.fixlist.data.database.entity.Order.getStatusText(itemView.getContext(), order.getStatus()));
-            textStatusBadge.setBackgroundColor(getStatusColor(order.getStatus()));
+            // Статус с настраиваемым названием и цветом из профиля бизнеса
+            textStatusBadge.setText(OrderStatuses.resolveLabel(
+                    itemView.getContext(), profile, order.getStatus(), lang));
+            textStatusBadge.setBackgroundColor(OrderStatuses.resolveColor(
+                    itemView.getContext(), profile, order.getStatus()));
 
             // Устройство
             textDevice.setText(order.getDeviceInfo());
@@ -133,17 +147,6 @@ public class OrderAdapter extends ListAdapter<OrderWithItems, OrderAdapter.Order
                 case 1: return 0xFFFF9800; // Частично — оранжевый
                 case 2: return 0xFF4CAF50; // Оплачено — зелёный
                 default: return 0xFFE53935; // Не оплачено — красный
-            }
-        }
-
-        private int getStatusColor(int status) {
-            switch (status) {
-                case 0: return 0xFF2196F3; // Новый - синий
-                case 1: return 0xFFFF9800; // В работе - оранжевый
-                case 2: return 0xFF9C27B0; // Ожидание - фиолетовый
-                case 3: return 0xFF4CAF50; // Готов - зелёный
-                case 4: return 0xFF607D8B; // Выдан - серый
-                default: return 0xFF757575;
             }
         }
     }

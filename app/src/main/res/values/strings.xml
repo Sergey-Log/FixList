@@ -775,6 +775,16 @@
     <string name="profile_field_name_en_optional">На английском (необязательно)</string>
     <string name="profile_term_reset">Сбросить</string>
 
+    <string name="profile_section_statuses">Статусы заказов</string>
+    <string name="profile_statuses_hint">Переименуйте этапы или выберите цвет. Начальный, «Готов» и закрывающий статусы всегда включены; промежуточные можно отключить.</string>
+    <string name="profile_status_role_new">Начальный этап (обязательный)</string>
+    <string name="profile_status_role_in_progress">Промежуточный этап 1</string>
+    <string name="profile_status_role_waiting">Промежуточный этап 2</string>
+    <string name="profile_status_role_ready">Готовность (обязательный)</string>
+    <string name="profile_status_role_issued">Закрытие (обязательный)</string>
+    <string name="profile_status_color_label">Цвет бейджа</string>
+    <string name="profile_status_disabled_badge">выключен</string>
+
     <string name="onboarding_create_custom_title">Создать свой профиль с нуля</string>
     <string name="onboarding_create_custom_subtitle">Свои поля заказа, иконка, склад и названия разделов</string>
     <string name="onboarding_or_template">Или начните с готового шаблона</string>

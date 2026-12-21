@@ -33,8 +33,10 @@ import com.fixlist.profile.BusinessProfile;
 import com.fixlist.profile.BusinessTypes;
 import com.fixlist.profile.FieldDef;
 import com.fixlist.profile.FieldType;
+import com.fixlist.profile.OrderStatuses;
 import com.fixlist.profile.ProfileStore;
 import com.fixlist.profile.ProfileValidation;
+import com.fixlist.profile.StatusDef;
 import com.fixlist.profile.Terms;
 import com.fixlist.ui.common.SeamlessDropdownHelper;
 import com.fixlist.ui.common.SeamlessDropdownView;
@@ -71,6 +73,7 @@ public class ProfileEditorActivity extends AppCompatActivity {
     private SharedPreferences prefs;
     private BusinessProfile profile;
     private boolean createNew;
+    private boolean statusesExpanded = false;
     private boolean termsExpanded = false;
     private boolean bindingMeta = false;
     private String lang;
@@ -86,6 +89,10 @@ public class ProfileEditorActivity extends AppCompatActivity {
     private SwitchMaterial switchUseStock;
     private TextView textFieldsEmpty;
     private LinearLayout containerFields;
+    private TextView textStatusesSummary;
+    private ImageView imgStatusesChevron;
+    private View bodyStatusesCollapsible;
+    private LinearLayout containerStatuses;
     private TextView textTermsSummary;
     private ImageView imgTermsChevron;
     private View bodyTermsCollapsible;
@@ -137,6 +144,10 @@ public class ProfileEditorActivity extends AppCompatActivity {
         switchUseStock = findViewById(R.id.switch_use_stock);
         textFieldsEmpty = findViewById(R.id.text_fields_empty);
         containerFields = findViewById(R.id.container_fields);
+        textStatusesSummary = findViewById(R.id.text_statuses_summary);
+        imgStatusesChevron = findViewById(R.id.img_statuses_chevron);
+        bodyStatusesCollapsible = findViewById(R.id.body_statuses_collapsible);
+        containerStatuses = findViewById(R.id.container_statuses);
         textTermsSummary = findViewById(R.id.text_terms_summary);
         imgTermsChevron = findViewById(R.id.img_terms_chevron);
         bodyTermsCollapsible = findViewById(R.id.body_terms_collapsible);
@@ -146,6 +157,7 @@ public class ProfileEditorActivity extends AppCompatActivity {
         btnDeleteProfile = findViewById(R.id.btn_delete_profile);
 
         setupMetaControls();
+        setupStatusesCollapse();
         setupTermsCollapse();
 
         findViewById(R.id.btn_add_field).setOnClickListener(v -> showFieldDialog(null));
@@ -249,6 +261,14 @@ public class ProfileEditorActivity extends AppCompatActivity {
         }
     }
 
+    private void setupStatusesCollapse() {
+        findViewById(R.id.header_statuses_toggle).setOnClickListener(v -> {
+            statusesExpanded = !statusesExpanded;
+            bodyStatusesCollapsible.setVisibility(statusesExpanded ? View.VISIBLE : View.GONE);
+            imgStatusesChevron.animate().rotation(statusesExpanded ? 180f : 0f).setDuration(200).start();
+        });
+    }
+
     private void setupTermsCollapse() {
         findViewById(R.id.header_terms_toggle).setOnClickListener(v -> {
             termsExpanded = !termsExpanded;
@@ -271,6 +291,10 @@ public class ProfileEditorActivity extends AppCompatActivity {
         for (int i = 0; i < fields.size(); i++) {
             addRow(inflater, fields.get(i), i, fields.size());
         }
+
+        // Статусы заказов (все 5) и сводка в свёрнутой шапке
+        renderStatuses(inflater);
+        updateStatusesSummary();
 
         // Термины (все 5) и сводка в свёрнутой шапке
         renderTerms(inflater);
@@ -301,6 +325,16 @@ public class ProfileEditorActivity extends AppCompatActivity {
         }
     }
 
+    private void updateStatusesSummary() {
+        List<StatusDef> enabled = profile.enabledStatuses();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < enabled.size(); i++) {
+            if (i > 0) sb.append(" • ");
+            sb.append(OrderStatuses.resolveLabel(this, profile, enabled.get(i).code, lang));
+        }
+        textStatusesSummary.setText(sb.toString());
+    }
+
     private void updateTermsSummary() {
         String orders = Terms.resolve(this, profile, Terms.ORDERS, lang);
         String stock = Terms.resolve(this, profile, Terms.STOCK, lang);
@@ -310,6 +344,144 @@ public class ProfileEditorActivity extends AppCompatActivity {
         } else {
             textTermsSummary.setText(orders + " • " + clients);
         }
+    }
+
+    // ------------------------------------------------------------------ статусы заказов (все 5)
+
+    private void renderStatuses(LayoutInflater inflater) {
+        containerStatuses.removeAllViews();
+        for (final StatusDef s : profile.statuses()) {
+            View row = inflater.inflate(R.layout.item_profile_status, containerStatuses, false);
+
+            View colorDot = row.findViewById(R.id.view_status_color);
+            GradientDrawable dotBg = new GradientDrawable();
+            dotBg.setShape(GradientDrawable.OVAL);
+            dotBg.setColor(OrderStatuses.resolveColor(this, profile, s.code));
+            colorDot.setBackground(dotBg);
+            colorDot.setAlpha(s.enabled ? 1f : 0.35f);
+
+            TextView textRole = row.findViewById(R.id.text_status_role);
+            TextView textName = row.findViewById(R.id.text_status_name);
+            String roleText = statusRoleCaption(s.code);
+            if (!s.enabled) {
+                roleText = roleText + " • " + getString(R.string.profile_status_disabled_badge);
+            }
+            textRole.setText(roleText);
+            textName.setText(OrderStatuses.resolveLabel(this, profile, s.code, lang));
+            textName.setAlpha(s.enabled ? 1f : 0.45f);
+
+            SwitchMaterial switchEnabled = row.findViewById(R.id.switch_status_enabled);
+            if (s.isToggleable()) {
+                switchEnabled.setVisibility(View.VISIBLE);
+                switchEnabled.setChecked(s.enabled);
+                switchEnabled.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                    profile.setStatus(s.code, s.nameRu, s.nameEn, s.colorKey, isChecked);
+                    if (!createNew) persist();
+                    renderStatuses(LayoutInflater.from(this));
+                    updateStatusesSummary();
+                });
+            } else {
+                switchEnabled.setVisibility(View.GONE);
+            }
+
+            View.OnClickListener open = v -> showStatusDialog(s);
+            row.setOnClickListener(open);
+            row.findViewById(R.id.btn_status_edit).setOnClickListener(open);
+            containerStatuses.addView(row);
+        }
+    }
+
+    private String statusRoleCaption(int code) {
+        switch (code) {
+            case OrderStatuses.CODE_IN_PROGRESS: return getString(R.string.profile_status_role_in_progress);
+            case OrderStatuses.CODE_WAITING:     return getString(R.string.profile_status_role_waiting);
+            case OrderStatuses.CODE_READY:       return getString(R.string.profile_status_role_ready);
+            case OrderStatuses.CODE_ISSUED:      return getString(R.string.profile_status_role_issued);
+            case OrderStatuses.CODE_NEW:
+            default:                             return getString(R.string.profile_status_role_new);
+        }
+    }
+
+    /** Диалог настройки названия и цвета статуса (крестик 48dp сверху, «Сбросить» и «Сохранить» внутри разметки). */
+    private void showStatusDialog(final StatusDef status) {
+        View view = LayoutInflater.from(this).inflate(R.layout.dialog_profile_status, null);
+        TextView textTitle = view.findViewById(R.id.text_dialog_status_title);
+        ImageButton btnClose = view.findViewById(R.id.btn_dialog_status_close);
+        TextInputLayout layoutRu = view.findViewById(R.id.layout_status_ru);
+        TextInputLayout layoutEn = view.findViewById(R.id.layout_status_en);
+        final EditText editRu = view.findViewById(R.id.edit_status_ru);
+        final EditText editEn = view.findViewById(R.id.edit_status_en);
+        final LinearLayout containerColors = view.findViewById(R.id.container_status_colors);
+        View btnReset = view.findViewById(R.id.btn_dialog_status_reset);
+        View btnSave = view.findViewById(R.id.btn_dialog_status_save);
+
+        String defaultName = getString(OrderStatuses.defaultNameResId(status.code));
+        textTitle.setText(defaultName);
+        editRu.setText(status.nameRu);
+        editEn.setText(status.nameEn);
+        String hint = getString(R.string.profile_term_default_hint, defaultName);
+        layoutRu.setHelperText(hint);
+        layoutEn.setHelperText(hint);
+
+        final String[] selectedColor = { OrderStatuses.normalizeColorKey(status.colorKey, status.code) };
+        final Runnable[] renderPalette = new Runnable[1];
+        renderPalette[0] = () -> {
+            containerColors.removeAllViews();
+            int onSurface = resolveThemeColor(
+                    com.google.android.material.R.attr.colorOnSurface,
+                    ContextCompat.getColor(this, R.color.on_surface));
+            int badgeTextColor = ContextCompat.getColor(this, R.color.white);
+            int size = dpToPx(36);
+            int marginEnd = dpToPx(10);
+
+            for (final String colorKey : OrderStatuses.colorKeys()) {
+                boolean selected = colorKey.equals(selectedColor[0]);
+                TextView circle = new TextView(this);
+                circle.setGravity(Gravity.CENTER);
+                circle.setText(selected ? "✓" : "");
+                circle.setTextSize(16f);
+                circle.setTextColor(badgeTextColor);
+
+                GradientDrawable bg = new GradientDrawable();
+                bg.setShape(GradientDrawable.OVAL);
+                bg.setColor(OrderStatuses.resolveColorByKey(this, colorKey, status.code));
+                if (selected) {
+                    bg.setStroke(dpToPx(2), onSurface);
+                }
+                circle.setBackground(bg);
+
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+                lp.setMarginEnd(marginEnd);
+                circle.setLayoutParams(lp);
+                circle.setOnClickListener(v -> {
+                    selectedColor[0] = colorKey;
+                    renderPalette[0].run();
+                });
+                containerColors.addView(circle);
+            }
+        };
+        renderPalette[0].run();
+
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(view)
+                .create();
+
+        btnClose.setOnClickListener(v -> dialog.dismiss());
+        btnReset.setOnClickListener(v -> {
+            profile.setStatus(status.code, "", "", OrderStatuses.defaultColorKey(status.code), status.enabled);
+            if (!createNew) persist();
+            render();
+            dialog.dismiss();
+        });
+        btnSave.setOnClickListener(v -> {
+            profile.setStatus(status.code, editRu.getText().toString(), editEn.getText().toString(),
+                    selectedColor[0], status.enabled);
+            if (!createNew) persist();
+            render();
+            dialog.dismiss();
+        });
+
+        dialog.show();
     }
 
     // ------------------------------------------------------------------ термины (все 5)
