@@ -16,15 +16,17 @@
         app:title="@string/profile_editor_title"
         app:titleTextColor="?attr/colorOnSurface">
 
+        <!-- Круглая кнопка «Назад» (ID btn_close сохранён для совместимости с кодом) -->
         <ImageButton
             android:id="@+id/btn_close"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:layout_gravity="end"
             android:layout_marginEnd="16dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:background="@drawable/bg_circle_back_btn"
             android:contentDescription="@string/settings_close"
-            android:src="@drawable/ic_close"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_arrow_back"
             app:tint="?attr/colorOnSurface" />
     </androidx.appcompat.widget.Toolbar>
 
@@ -34,6 +36,7 @@
         android:background="?android:attr/listDivider" />
 
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/scroll_profile_editor"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
