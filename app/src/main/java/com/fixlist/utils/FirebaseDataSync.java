@@ -69,9 +69,15 @@ public class FirebaseDataSync {
     private Map<String,Object> employeeMap(Employee e) {
         Map<String,Object> m = new HashMap<>();
         m.put("id",e.getId()); m.put("name",safe(e.getName())); m.put("role",safe(e.getRole()));
-        // Права и признак доступа переносятся; хэш PIN и соль в облако НЕ отправляются.
+        // Права, признак доступа и солёный PBKDF2-хэш PIN переносятся в аккаунт бизнеса,
+        // чтобы на другом устройстве работала проверка паролей ролей (открытый PIN не хранится).
         m.put("permissions", e.getPermissions());
         m.put("appAccess", e.isAppAccess());
+        if (e.getPinHash() != null && !e.getPinHash().isEmpty()
+                && e.getPinSalt() != null && !e.getPinSalt().isEmpty()) {
+            m.put("pinHash", e.getPinHash());
+            m.put("pinSalt", e.getPinSalt());
+        }
         return m;
     }
 
@@ -154,6 +160,12 @@ public class FirebaseDataSync {
                             emp.setRole(str(s,"role"));
                             emp.setPermissions(intV(s,"permissions"));
                             emp.setAppAccess(boolV(s,"appAccess"));
+                            String pinHash = str(s,"pinHash");
+                            String pinSalt = str(s,"pinSalt");
+                            if (!pinHash.isEmpty() && !pinSalt.isEmpty()) {
+                                emp.setPinHash(pinHash);
+                                emp.setPinSalt(pinSalt);
+                            }
                             db.employeeDao().insert(emp);
                         }
                         db.cashOperationDao().deleteAll();

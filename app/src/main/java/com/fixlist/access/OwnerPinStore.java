@@ -11,13 +11,42 @@ public final class OwnerPinStore {
     private OwnerPinStore() {}
 
     public static boolean hasPin(SharedPreferences prefs) {
+        String hash = getHash(prefs);
+        String salt = getSalt(prefs);
+        return hash != null && !hash.isEmpty() && salt != null && !salt.isEmpty();
+    }
+
+    /** Возвращает сохранённый PBKDF2-хэш PIN владельца (Base64) или null, если PIN не задан. */
+    public static String getHash(SharedPreferences prefs) {
         try {
-            String hash = prefs.getString(KEY_HASH, null);
-            String salt = prefs.getString(KEY_SALT, null);
-            return hash != null && !hash.isEmpty() && salt != null && !salt.isEmpty();
+            return prefs.getString(KEY_HASH, null);
         } catch (ClassCastException e) {
+            return null;
+        }
+    }
+
+    /** Возвращает сохранённую соль PIN владельца (Base64) или null, если PIN не задан. */
+    public static String getSalt(SharedPreferences prefs) {
+        try {
+            return prefs.getString(KEY_SALT, null);
+        } catch (ClassCastException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Восстанавливает готовые солёный PBKDF2-хэш и соль (например, после загрузки из аккаунта бизнеса).
+     * Если хэш или соль пусты, ничего не меняет и возвращает false.
+     */
+    public static boolean restoreHash(SharedPreferences prefs, String hash, String salt) {
+        if (hash == null || hash.trim().isEmpty() || salt == null || salt.trim().isEmpty()) {
             return false;
         }
+        prefs.edit()
+                .putString(KEY_HASH, hash.trim())
+                .putString(KEY_SALT, salt.trim())
+                .apply();
+        return true;
     }
 
     /** Задаёт PIN. Возвращает false, если PIN не подходит по формату (тогда ничего не меняется). */
@@ -29,11 +58,7 @@ public final class OwnerPinStore {
     }
 
     public static boolean verify(SharedPreferences prefs, String pin) {
-        try {
-            return PinHasher.verify(pin, prefs.getString(KEY_HASH, null), prefs.getString(KEY_SALT, null));
-        } catch (ClassCastException e) {
-            return false;
-        }
+        return PinHasher.verify(pin, getHash(prefs), getSalt(prefs));
     }
 
     public static void clear(SharedPreferences prefs) {

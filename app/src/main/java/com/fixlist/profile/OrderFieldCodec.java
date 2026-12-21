@@ -1,5 +1,7 @@
 package com.fixlist.profile;
 
+import androidx.annotation.Nullable;
+
 import com.fixlist.data.database.entity.Order;
 
 import org.json.JSONException;
@@ -8,10 +10,13 @@ import org.json.JSONObject;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Чтение и запись значений полей карточки заказа.
@@ -21,12 +26,13 @@ import java.util.Map;
  * Для заказов, созданных до появления customFields, значения достаются из старых колонок
  * deviceInfo и problem тем же способом, каким их читали раньше.
  * При записи колонки deviceInfo и problem тоже заполняются склеенной строкой: по ним строятся
- * список заказов, поиск и прежний экспорт.
+ * список заказов, поиск и прежний экспорт. Для кастомных профилей ({@code c_...}) первое
+ * заполненное поле идёт в deviceInfo, остальные — в problem.
  */
 public final class OrderFieldCodec {
 
     /**
-     * Служебный ключ в customFields: пресет, по полям которого заказ был создан. Нужен, чтобы заказ
+     * Служебный ключ в customFields: ID профиля, по полям которого заказ был создан. Нужен, чтобы заказ
      * открывался на редактирование с теми же полями даже после переключения типа бизнеса.
      * Не пересекается с ключами полей (встроенные без подчёркивания в начале, поля владельца «u_…»).
      */
@@ -34,12 +40,12 @@ public final class OrderFieldCodec {
 
     private OrderFieldCodec() {}
 
-    /** Пресет, по полям которого создан заказ; null у заказов без customFields (созданных раньше). */
+    /** ID профиля (встроенный или {@code c_...}), по полям которого создан заказ; null у старых заказов. */
     public static String presetOf(Order order) {
         JSONObject json = parseCustomFields(order.getCustomFields());
         if (json == null) return null;
         String preset = json.optString(PRESET_KEY, "");
-        return BusinessTypes.isSupported(preset) ? preset : null;
+        return BusinessTypes.isValidId(preset) ? preset : null;
     }
 
     /**
@@ -60,6 +66,65 @@ public final class OrderFieldCodec {
             values.put(f.key, legacyValue(f, device, problem));
         }
         return values;
+    }
+
+    /**
+     * Возвращает человекочитаемые пары «Подпись → значение» для отображения карточки заказа или квитанции.
+     * Работает и в случае, когда пользовательский профиль заказа был удалён ({@code profile == null}
+     * или пустой кастомный профиль): в этом случае восстанавливает читаемые записи из {@code deviceInfo},
+     * {@code problem} и оставшихся ключей {@code customFields}.
+     */
+    public static Map<String, String> readRawDisplayEntries(Order order,
+                                                            @Nullable BusinessProfile profile,
+                                                            String lang) {
+        Map<String, String> entries = new LinkedHashMap<>();
+        if (order == null) return entries;
+
+        JSONObject json = parseCustomFields(order.getCustomFields());
+        boolean hasProfileFields = profile != null && !profile.orderedFields().isEmpty();
+
+        if (hasProfileFields) {
+            Map<String, String> values = read(order, profile);
+            Set<String> consumed = new HashSet<>();
+            for (FieldDef f : profile.orderedFields()) {
+                consumed.add(f.key);
+                String raw = values.get(f.key);
+                if (raw == null || raw.isEmpty()) continue;
+                String shown = displayValue(f, raw, lang);
+                if (shown.isEmpty()) continue;
+                String label = fieldDisplayLabel(f, lang);
+                entries.put(label, shown);
+            }
+            // Остаточные ключи полей, которые были удалены из профиля после создания заказа.
+            if (json != null) {
+                Iterator<String> it = json.keys();
+                while (it.hasNext()) {
+                    String key = it.next();
+                    if (PRESET_KEY.equals(key) || consumed.contains(key)) continue;
+                    String raw = jsonValue(json, key);
+                    if (!raw.isEmpty()) entries.put(key, raw);
+                }
+            }
+            return entries;
+        }
+
+        // Профиль удалён или не имеет полей: достаём читаемые значения из deviceInfo и problem.
+        String device = order.getDeviceInfo() != null ? order.getDeviceInfo().trim() : "";
+        String problem = order.getProblem() != null ? order.getProblem().trim() : "";
+        if (!device.isEmpty()) parseFormattedColumn(device, "deviceInfo", entries);
+        if (!problem.isEmpty()) parseFormattedColumn(problem, "problem", entries);
+
+        // Если обе текстовые колонки пусты, возвращаем сырые поля из customFields (кроме _preset).
+        if (entries.isEmpty() && json != null) {
+            Iterator<String> it = json.keys();
+            while (it.hasNext()) {
+                String key = it.next();
+                if (PRESET_KEY.equals(key)) continue;
+                String raw = jsonValue(json, key);
+                if (!raw.isEmpty()) entries.put(key, raw);
+            }
+        }
+        return entries;
     }
 
     /**
@@ -85,26 +150,41 @@ public final class OrderFieldCodec {
                 putOrRemove(merged, f.key, normalizeValue(f, e.getValue()));
             }
         }
-        // Метка пресета ставится только если в заказе есть хоть одно значение.
+        // Метка профиля ставится только если в заказе есть хоть одно значение.
         merged.remove(PRESET_KEY);
         if (merged.length() > 0) putOrRemove(merged, PRESET_KEY, profile.presetKey);
         order.setCustomFields(merged.length() == 0 ? null : merged.toString());
 
         List<String> deviceParts = new ArrayList<>();
         List<String> problemParts = new ArrayList<>();
-        for (FieldDef f : profile.orderedFields()) {
-            String raw = jsonValue(merged, f.key);
-            if (raw.isEmpty()) continue;
-            String shown = displayValue(f, raw, lang);
-            if (shown.isEmpty()) continue;   // например, вариант списка удалён: подпись без значения не нужна
-            if (f.builtin) {
-                String legacyKey = "en".equals(lang) ? f.legacyKeyEn : f.legacyKeyRu;
-                String part = legacyKey == null ? shown : legacyKey + " " + shown;
-                if (f.legacySource == LegacySource.PROBLEM) problemParts.add(part);
-                else if (f.legacySource == LegacySource.DEVICE) deviceParts.add(part);
-            } else {
+        if (profile.custom) {
+            // Для кастомного профиля с нуля: первое заполненное поле идёт в заголовок карточки (deviceInfo),
+            // остальные заполненные поля — в описание (problem) через запятую.
+            for (FieldDef f : profile.orderedFields()) {
+                String raw = jsonValue(merged, f.key);
+                if (raw.isEmpty()) continue;
+                String shown = displayValue(f, raw, lang);
+                if (shown.isEmpty()) continue;
                 String label = f.label(lang);
-                deviceParts.add((label.isEmpty() ? f.key : label) + ": " + shown);
+                String part = (label.isEmpty() ? f.key : label) + ": " + shown;
+                if (deviceParts.isEmpty()) deviceParts.add(part);
+                else problemParts.add(part);
+            }
+        } else {
+            for (FieldDef f : profile.orderedFields()) {
+                String raw = jsonValue(merged, f.key);
+                if (raw.isEmpty()) continue;
+                String shown = displayValue(f, raw, lang);
+                if (shown.isEmpty()) continue;   // например, вариант списка удалён: подпись без значения не нужна
+                if (f.builtin) {
+                    String legacyKey = "en".equals(lang) ? f.legacyKeyEn : f.legacyKeyRu;
+                    String part = legacyKey == null ? shown : legacyKey + " " + shown;
+                    if (f.legacySource == LegacySource.PROBLEM) problemParts.add(part);
+                    else if (f.legacySource == LegacySource.DEVICE) deviceParts.add(part);
+                } else {
+                    String label = f.label(lang);
+                    deviceParts.add((label.isEmpty() ? f.key : label) + ": " + shown);
+                }
             }
         }
         order.setDeviceInfo(join(deviceParts));
@@ -144,6 +224,56 @@ public final class OrderFieldCodec {
     }
 
     // ------------------------------------------------------------------ внутреннее
+
+    private static String fieldDisplayLabel(FieldDef f, String lang) {
+        String customLabel = f.label(lang);
+        if (!customLabel.isEmpty()) return customLabel;
+        if (f.builtin) {
+            String presetLabel = "en".equals(lang)
+                    ? BusinessPresets.defaultFieldLabelEn(f.key)
+                    : BusinessPresets.defaultFieldLabelRu(f.key);
+            if (!presetLabel.isEmpty()) return presetLabel;
+        }
+        return f.key;
+    }
+
+    /**
+     * Разбирает склеенную строку формата {@code "Название: значение, Другое: значение"} на пары.
+     * Если значение само содержит запятую без двоеточия (например {@code "Цвет: Чёрный, матовый"}),
+     * запятая остаётся внутри значения. Если пар {@code Название: значение} нет, кладёт всю строку
+     * целиком под {@code fallbackKey}.
+     */
+    private static void parseFormattedColumn(String text, String fallbackKey, Map<String, String> out) {
+        String[] chunks = text.split(", ");
+        List<String> merged = new ArrayList<>();
+        boolean hasLabeled = false;
+        for (String chunk : chunks) {
+            int sep = chunk.indexOf(": ");
+            if (sep > 0) {
+                hasLabeled = true;
+                merged.add(chunk);
+            } else if (!merged.isEmpty()) {
+                int last = merged.size() - 1;
+                merged.set(last, merged.get(last) + ", " + chunk);
+            } else {
+                merged.add(chunk);
+            }
+        }
+        if (!hasLabeled) {
+            out.put(fallbackKey, text);
+            return;
+        }
+        for (String entry : merged) {
+            int sep = entry.indexOf(": ");
+            if (sep > 0) {
+                String k = entry.substring(0, sep).trim();
+                String v = entry.substring(sep + 2).trim();
+                if (!k.isEmpty() && !v.isEmpty()) out.put(k, v);
+            } else if (!entry.trim().isEmpty()) {
+                out.put(fallbackKey, entry.trim());
+            }
+        }
+    }
 
     private static String normalizeValue(FieldDef f, String raw) {
         if (raw == null) return "";

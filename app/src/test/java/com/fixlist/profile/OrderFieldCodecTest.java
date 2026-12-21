@@ -404,6 +404,86 @@ public class OrderFieldCodecTest {
         assertEquals(Arrays.asList(f.key), missing);
     }
 
+    // ---------------------------------------------------- кастомные профили с нуля
+
+    @Test
+    public void customProfileWritesFirstFieldToDeviceAndRestToProblem() {
+        BusinessProfile salon = BusinessProfile.createCustom("Салон", "Salon", "💅", false);
+        FieldDef service = salon.addCustomField(FieldType.TEXT, "Услуга", "Service");
+        FieldDef style = salon.addCustomField(FieldType.TEXT, "Пожелание", "Style");
+        FieldDef tier = salon.addCustomField(FieldType.CHOICE, "Уровень", "Tier");
+        FieldDef.Option vip = tier.addOption("VIP", "VIP");
+
+        Order o = new Order();
+        OrderFieldCodec.write(o, salon, map(
+                service.key, "Маникюр",
+                style.key, "Френч, матовый",
+                tier.key, vip.id
+        ), "ru");
+
+        assertEquals(salon.presetKey, OrderFieldCodec.presetOf(o));
+        assertEquals("Услуга: Маникюр", o.getDeviceInfo());
+        assertEquals("Пожелание: Френч, матовый, Уровень: VIP", o.getProblem());
+
+        Map<String, String> back = OrderFieldCodec.read(o, salon);
+        assertEquals("Маникюр", back.get(service.key));
+        assertEquals("Френч, матовый", back.get(style.key));
+        assertEquals(vip.id, back.get(tier.key));
+    }
+
+    @Test
+    public void customProfileWithSingleFilledFieldLeavesProblemEmpty() {
+        BusinessProfile custom = BusinessProfile.createCustom("Услуги", "Services", "", false);
+        FieldDef first = custom.addCustomField(FieldType.TEXT, "Название", "Title");
+        custom.addCustomField(FieldType.TEXT, "Комментарий", "Comment");
+
+        Order o = new Order();
+        OrderFieldCodec.write(o, custom, map(first.key, "Консультация"), "ru");
+
+        assertEquals("Название: Консультация", o.getDeviceInfo());
+        assertEquals("", o.getProblem());
+    }
+
+    @Test
+    public void readRawDisplayEntriesSupportsDeletedCustomProfileFallback() {
+        BusinessProfile custom = BusinessProfile.createCustom("Фотостудия", "Studio", "📷", false);
+        FieldDef shoot = custom.addCustomField(FieldType.TEXT, "Съёмка", "Shoot");
+        FieldDef notes = custom.addCustomField(FieldType.TEXT, "Детали", "Details");
+        FieldDef date = custom.addCustomField(FieldType.DATE, "Дата", "Date");
+
+        Order o = new Order();
+        OrderFieldCodec.write(o, custom, map(
+                shoot.key, "Портретная",
+                notes.key, "Свет мягкий, фон серый",
+                date.key, "1700000000000"
+        ), "ru");
+
+        // С живым профилем
+        Map<String, String> withProfile = OrderFieldCodec.readRawDisplayEntries(o, custom, "ru");
+        assertEquals("Портретная", withProfile.get("Съёмка"));
+        assertEquals("Свет мягкий, фон серый", withProfile.get("Детали"));
+        assertEquals("14.11.2023", withProfile.get("Дата"));
+
+        // После удаления кастомного профиля (profile == null)
+        Map<String, String> withoutProfile = OrderFieldCodec.readRawDisplayEntries(o, null, "ru");
+        assertEquals("Портретная", withoutProfile.get("Съёмка"));
+        assertEquals("Свет мягкий, фон серый", withoutProfile.get("Детали"));
+        assertEquals("14.11.2023", withoutProfile.get("Дата"));
+
+        // После удаления профиля, когда ProfileStore.load вернул пустой кастомный профиль
+        BusinessProfile emptyCustom = BusinessProfile.defaultFor(custom.presetKey);
+        Map<String, String> withEmptyProfile = OrderFieldCodec.readRawDisplayEntries(o, emptyCustom, "ru");
+        assertEquals("Портретная", withEmptyProfile.get("Съёмка"));
+        assertEquals("14.11.2023", withEmptyProfile.get("Дата"));
+
+        // Если deviceInfo/problem пусты, fallback берёт сырые значения из customFields (без _preset)
+        Order rawOnly = new Order();
+        rawOnly.setCustomFields("{\"_preset\":\"c_12345678\",\"u_11111111\":\"Значение\"}");
+        Map<String, String> rawFallback = OrderFieldCodec.readRawDisplayEntries(rawOnly, null, "ru");
+        assertEquals(1, rawFallback.size());
+        assertEquals("Значение", rawFallback.get("u_11111111"));
+    }
+
     private static JSONObject parse(String json) {
         try {
             return new JSONObject(json);

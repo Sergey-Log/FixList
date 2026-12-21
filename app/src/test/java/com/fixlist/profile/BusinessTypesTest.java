@@ -42,4 +42,42 @@ public class BusinessTypesTest {
         assertFalse(BusinessTypes.isSupported("laundry"));
         assertFalse(BusinessTypes.isSupported(null));
     }
+
+    @Test
+    public void customIdsAreRecognizedAndPreservedByNormalize() {
+        String id = BusinessTypes.newCustomId();
+        assertTrue(id.startsWith("c_"));
+        assertEquals(10, id.length());
+        assertTrue(BusinessTypes.isCustomId(id));
+        assertFalse(BusinessTypes.isBuiltin(id));
+        assertTrue(BusinessTypes.isValidId(id));
+        assertTrue(BusinessTypes.isSupported(id));
+        assertEquals(id, BusinessTypes.normalize(id));
+        assertEquals(id, BusinessTypes.normalize("  " + id + "  "));
+
+        String another = BusinessTypes.newCustomId();
+        assertFalse(id.equals(another));
+    }
+
+    @Test
+    public void invalidCustomIdsAreRejected() {
+        assertFalse(BusinessTypes.isCustomId(null));
+        assertFalse(BusinessTypes.isCustomId(""));
+        assertFalse(BusinessTypes.isCustomId("c_"));
+        assertFalse(BusinessTypes.isCustomId("c_ABCDEF12"));
+        assertFalse(BusinessTypes.isCustomId("c_abc-123"));
+        assertFalse(BusinessTypes.isCustomId("c_12345678901234567")); // > 16 символов
+        assertFalse(BusinessTypes.isCustomId("u_12345678"));
+        assertEquals("mobile_repair", BusinessTypes.normalize("c_"));
+        assertEquals("mobile_repair", BusinessTypes.normalize("c_BAD!"));
+    }
+
+    @Test
+    public void isBuiltinOnlyForBuiltins() {
+        assertTrue(BusinessTypes.isBuiltin("mobile_repair"));
+        assertTrue(BusinessTypes.isBuiltin("auto_service"));
+        assertFalse(BusinessTypes.isBuiltin("c_ab12cd34"));
+        assertFalse(BusinessTypes.isBuiltin("laundry"));
+        assertFalse(BusinessTypes.isBuiltin(null));
+    }
 }

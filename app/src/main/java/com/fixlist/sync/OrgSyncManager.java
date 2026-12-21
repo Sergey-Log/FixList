@@ -142,20 +142,32 @@ public final class OrgSyncManager {
             }
         }
 
-        // 2. Профили бизнеса и тип бизнеса
+        // 2. Профили бизнеса и тип бизнеса (включая пользовательские профили c_...)
         DataSnapshot remoteProfiles = orgSnap.child("businessProfiles");
         DataSnapshot remoteSettings = orgSnap.child("settings");
         if (!isOwner) {
+            Set<String> remoteCustomIds = new HashSet<>();
+            for (DataSnapshot child : remoteProfiles.getChildren()) {
+                String profileId = child.getKey();
+                if (profileId == null || !BusinessTypes.isValidId(profileId)) continue;
+                Object val = child.getValue();
+                String json = val != null ? String.valueOf(val) : "";
+                if (!json.isEmpty()) {
+                    ProfileStore.putStoredProfile(prefs, profileId, json);
+                    if (BusinessTypes.isCustomId(profileId)) remoteCustomIds.add(profileId);
+                }
+            }
+            // Удаляем локальные кастомные профили, которых больше нет в организации владельца
+            if (remoteProfiles.exists()) {
+                for (String localCustomId : new ArrayList<>(ProfileStore.getCustomProfileIds(prefs))) {
+                    if (!remoteCustomIds.contains(localCustomId)) {
+                        ProfileStore.deleteCustom(prefs, localCustomId);
+                    }
+                }
+            }
             String remoteBiz = str(remoteSettings, "business_type");
             if (!remoteBiz.isEmpty()) {
-                prefs.edit().putString("business_type", BusinessTypes.normalize(remoteBiz)).apply();
-            }
-            for (String presetKey : BusinessTypes.all()) {
-                String json = str(remoteProfiles, presetKey);
-                if (!json.isEmpty()) {
-                    BusinessProfile parsed = BusinessProfile.fromJson(json, presetKey);
-                    if (parsed != null) ProfileStore.save(prefs, parsed);
-                }
+                ProfileStore.setBusinessType(prefs, remoteBiz);
             }
         }
 
@@ -580,12 +592,17 @@ public final class OrgSyncManager {
             updates.put("data/stock_receipts", pushReceipts);
             updates.put("data/stock_movements", pushMovements);
             updates.put("data/tombstones", pushTombstones);
-            // Профили бизнеса и тип бизнеса отправляет владелец
-            updates.put("settings/business_type", BusinessTypes.normalize(prefs.getString("business_type", BusinessTypes.DEFAULT)));
-            for (String presetKey : BusinessTypes.all()) {
-                BusinessProfile profile = ProfileStore.load(prefs, presetKey);
-                updates.put("businessProfiles/" + presetKey, profile.toJson());
+            // Профили бизнеса и тип бизнеса отправляет владелец (встроенные + пользовательские c_...)
+            String activeBiz = ProfileStore.getBusinessType(prefs);
+            updates.put("settings/business_type", activeBiz);
+            Map<String, Object> profilesMap = new HashMap<>();
+            for (Map.Entry<String, String> entry : ProfileStore.getStoredProfiles(prefs).entrySet()) {
+                profilesMap.put(entry.getKey(), entry.getValue());
             }
+            if (!profilesMap.containsKey(activeBiz)) {
+                profilesMap.put(activeBiz, ProfileStore.load(prefs, activeBiz).toJson().toString());
+            }
+            updates.put("businessProfiles", profilesMap);
             counters[1] = pushOrders.size() + pushParts.size() + pushClients.size();
         } else {
             if (Permission.has(myPermissions, Permission.ORDERS_CREATE) || Permission.has(myPermissions, Permission.ORDERS_EDIT)) {

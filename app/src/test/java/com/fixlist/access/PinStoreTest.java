@@ -100,4 +100,29 @@ public class PinStoreTest {
         assertEquals(0, e.getPermissions());
         assertFalse(e.isAppAccess());
     }
+
+    @Test
+    public void ownerPinHashAndSaltCanBeReadAndRestoredOnAnotherDevice() {
+        FakePrefs phoneA = new FakePrefs();
+        assertNull(OwnerPinStore.getHash(phoneA));
+        assertNull(OwnerPinStore.getSalt(phoneA));
+        assertTrue(OwnerPinStore.setPin(phoneA, "5930"));
+
+        String hash = OwnerPinStore.getHash(phoneA);
+        String salt = OwnerPinStore.getSalt(phoneA);
+        assertTrue(hash != null && !hash.isEmpty());
+        assertTrue(salt != null && !salt.isEmpty());
+        assertFalse(hash.contains("5930"));
+
+        FakePrefs phoneB = new FakePrefs();
+        assertTrue(OwnerPinStore.restoreHash(phoneB, hash, salt));
+        assertTrue(OwnerPinStore.hasPin(phoneB));
+        assertTrue(OwnerPinStore.verify(phoneB, "5930"));
+        assertFalse(OwnerPinStore.verify(phoneB, "0000"));
+
+        // Пустые значения не затирают существующий PIN
+        assertFalse(OwnerPinStore.restoreHash(phoneB, null, salt));
+        assertFalse(OwnerPinStore.restoreHash(phoneB, hash, "   "));
+        assertTrue(OwnerPinStore.verify(phoneB, "5930"));
+    }
 }

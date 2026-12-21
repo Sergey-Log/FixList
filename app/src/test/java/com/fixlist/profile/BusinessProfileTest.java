@@ -307,8 +307,117 @@ public class BusinessProfileTest {
     @Test
     public void jsonContainsSchemaAndPreset() throws Exception {
         JSONObject o = BusinessProfile.defaultFor("auto_service").toJson();
-        assertEquals(1, o.getInt("schema"));
+        assertEquals(BusinessProfile.SCHEMA, o.getInt("schema"));
+        assertEquals(2, o.getInt("schema"));
         assertEquals("auto_service", o.getString("preset"));
+        assertFalse(o.getBoolean("custom"));
+        assertTrue(o.getBoolean("useStock"));
         assertEquals(5, o.getJSONArray("fields").length());
+    }
+
+    // ---------------------------------------------------- кастомные профили с нуля и schema=2
+
+    @Test
+    public void createCustomProfileFromScratchSurvivesJsonAndCopy() {
+        BusinessProfile p = BusinessProfile.createCustom("Салон красоты", "Beauty salon", "💅", false);
+        assertTrue(p.custom);
+        assertTrue(BusinessTypes.isCustomId(p.presetKey));
+        assertFalse(p.useStock);
+        assertEquals("Салон красоты", p.displayName("ru"));
+        assertEquals("Beauty salon", p.displayName("en"));
+        assertEquals("💅", p.emoji);
+        assertTrue(p.orderedFields().isEmpty());
+
+        FieldDef service = p.addCustomField(FieldType.TEXT, "Услуга", "Service");
+        service.required = true;
+        FieldDef master = p.addCustomField(FieldType.CHOICE, "Категория", "Category");
+        master.addOption("Стандарт", "Standard");
+        p.setTerm(Terms.ORDERS, "Записи", "Bookings");
+        p.setTerm(Terms.STOCK, "Материалы", "Supplies");
+
+        BusinessProfile back = BusinessProfile.fromJson(p.toJson().toString(), p.presetKey);
+        assertTrue(back.custom);
+        assertEquals(p.presetKey, back.presetKey);
+        assertEquals("Салон красоты", back.nameRu);
+        assertEquals("Beauty salon", back.nameEn);
+        assertEquals("💅", back.emoji);
+        assertFalse(back.useStock);
+        assertEquals(2, back.orderedFields().size());
+        assertEquals("Услуга", back.find(service.key).labelRu);
+        assertTrue(back.find(service.key).required);
+        assertEquals("Записи", back.getTerm(Terms.ORDERS, "ru"));
+        assertEquals("Материалы", back.getTerm(Terms.STOCK, "ru"));
+        assertEquals("Supplies", back.getTerm(Terms.STOCK, "en"));
+
+        BusinessProfile copy = back.copy();
+        copy.nameRu = "Другое";
+        copy.useStock = true;
+        assertEquals("Салон красоты", back.nameRu);
+        assertFalse(back.useStock);
+        assertTrue(copy.useStock);
+    }
+
+    @Test
+    public void displayNameFallsBackToOtherLanguage() {
+        BusinessProfile onlyRu = BusinessProfile.createCustom("Ателье", "", "🧵", true);
+        assertEquals("Ателье", onlyRu.displayName("ru"));
+        assertEquals("Ателье", onlyRu.displayName("en"));
+
+        BusinessProfile onlyEn = BusinessProfile.createCustom("", "Tailor", "", true);
+        assertEquals("Tailor", onlyEn.displayName("ru"));
+        assertEquals("Tailor", onlyEn.displayName("en"));
+    }
+
+    @Test
+    public void customProfileHasNoBuiltinFieldsAndEveryFieldCanBeRemoved() {
+        String id = BusinessTypes.newCustomId();
+        assertTrue(BusinessPresets.builtinFields(id).isEmpty());
+        BusinessProfile empty = BusinessPresets.createDefault(id);
+        assertTrue(empty.custom);
+        assertEquals(id, empty.presetKey);
+        assertTrue(empty.orderedFields().isEmpty());
+        assertTrue(empty.useStock);
+
+        FieldDef f1 = empty.addCustomField(FieldType.TEXT, "Поле 1", "");
+        FieldDef f2 = empty.addCustomField(FieldType.NUMBER, "Поле 2", "");
+        assertFalse(f1.builtin);
+        assertTrue(empty.removeCustomField(f1.key));
+        assertTrue(empty.removeField(f2.key));
+        assertTrue(empty.orderedFields().isEmpty());
+    }
+
+    @Test
+    public void schema1JsonRemainsFullyBackwardsCompatible() {
+        String v1 = "{\"schema\":1,\"preset\":\"auto_service\","
+                + "\"fields\":[{\"key\":\"model\",\"builtin\":true,\"visible\":true,\"required\":true,\"order\":0,\"labelRu\":\"Авто\",\"labelEn\":\"\"}],"
+                + "\"terms\":{\"orders\":{\"ru\":\"Наряды\",\"en\":\"Jobs\"}}}";
+        BusinessProfile p = BusinessProfile.fromJson(v1, "auto_service");
+        assertFalse(p.custom);
+        assertTrue(p.useStock);
+        assertEquals("Автосервис", p.displayName("ru"));
+        assertEquals("Авто", p.find("model").labelRu);
+        assertTrue(p.find("model").required);
+        assertEquals(5, p.orderedFields().size());
+        assertEquals("Наряды", p.getTerm(Terms.ORDERS, "ru"));
+        assertEquals("", p.getTerm(Terms.STOCK, "ru"));
+    }
+
+    @Test
+    public void termsIncludesFiveKeysWithStock() {
+        assertEquals(Arrays.asList(
+                Terms.ORDERS, Terms.STOCK, Terms.CLIENTS, Terms.RECEIVED_BY, Terms.COMPLETED_BY
+        ), Arrays.asList(Terms.keys()));
+        assertTrue(Terms.isValidKey(Terms.STOCK));
+        assertEquals(com.fixlist.R.string.nav_warehouse, Terms.defaultResId(Terms.STOCK));
+    }
+
+    @Test
+    public void presetsRegistryContainsBuiltins() {
+        List<BusinessPresets.PresetInfo> presets = BusinessPresets.presets();
+        assertEquals(2, presets.size());
+        assertEquals(BusinessTypes.MOBILE_REPAIR, presets.get(0).key);
+        assertEquals(BusinessTypes.AUTO_SERVICE, presets.get(1).key);
+        assertNotNull(BusinessPresets.findPreset(BusinessTypes.AUTO_SERVICE));
+        assertNull(BusinessPresets.findPreset("c_12345678"));
     }
 }

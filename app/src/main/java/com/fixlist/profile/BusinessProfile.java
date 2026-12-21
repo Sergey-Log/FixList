@@ -15,32 +15,75 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Профиль бизнеса: какие поля есть в карточке заказа и как они настроены.
- * Хранится JSON-ом (см. {@link #toJson()}). Поля пресета перечитываются из кода при каждой
- * загрузке: из JSON берутся только правки владельца (видимость, обязательность, порядок, подпись).
+ * Профиль бизнеса: метаданные, флаг использования склада, поля карточки заказа и настраиваемые термины.
+ * Хранится JSON-ом (см. {@link #toJson()}). Для встроенных пресетов поля пресета перечитываются из
+ * кода при каждой загрузке (из JSON берутся правки владельца). Для пользовательских профилей
+ * ({@link #custom} == {@code true}, ключ {@code c_...}) все поля настраиваемые и удаляемые.
  */
 public final class BusinessProfile {
 
-    /** Версия формата JSON профиля. Профиль более новой версии не читается, берётся пресет. */
-    public static final int SCHEMA = 1;
+    /** Версия формата JSON профиля (2 поддерживает кастомные профили и useStock; совместима со schema=1). */
+    public static final int SCHEMA = 2;
 
     public final String presetKey;
+    /** true для пользовательских профилей ({@code c_...}), false для встроенных пресетов. */
+    public final boolean custom;
+    /** Название профиля на русском (для кастомных — задаёт владелец, для встроенных — из пресета). */
+    public String nameRu = "";
+    /** Название профиля на английском. */
+    public String nameEn = "";
+    /** Эмодзи-значок профиля (необязательный). */
+    public String emoji = "";
+    /** Включены ли вкладка «Склад» и блок запчастей в карточке заказа (фото остаются у всех). */
+    public boolean useStock = true;
+
     private final List<FieldDef> fields = new ArrayList<>();
     /** Свои названия (см. {@link Terms}): ключ, {русское, английское}. Пусто = стандартные тексты приложения. */
     private final Map<String, String[]> terms = new LinkedHashMap<>();
 
     BusinessProfile(String presetKey, List<FieldDef> fields) {
+        this(presetKey, BusinessTypes.isCustomId(presetKey), fields);
+    }
+
+    BusinessProfile(String presetKey, boolean custom, List<FieldDef> fields) {
         this.presetKey = presetKey;
+        this.custom = custom;
         this.fields.addAll(fields);
         renumber();
     }
 
+    /** Профиль по умолчанию для встроенного пресета или пустой кастомный профиль для {@code c_...}. */
     public static BusinessProfile defaultFor(String presetKey) {
-        BusinessProfile profile = BusinessPresets.createDefault(presetKey);
-        for (Map.Entry<String, String[]> e : Terms.presetDefaults(profile.presetKey).entrySet()) {
-            profile.setTerm(e.getKey(), e.getValue()[0], e.getValue()[1]);
-        }
+        return BusinessPresets.createDefault(presetKey);
+    }
+
+    /** Создаёт новый пользовательский профиль с нуля со случайным ключом {@code c_<8 hex>}. */
+    public static BusinessProfile createCustom(String nameRu, String nameEn, String emoji, boolean useStock) {
+        return createCustomWithId(BusinessTypes.newCustomId(), nameRu, nameEn, emoji, useStock);
+    }
+
+    /** Внутренняя фабрика кастомного профиля с заданным допустимым ключом {@code c_...}. */
+    static BusinessProfile createCustomWithId(String customId, String nameRu, String nameEn,
+                                              String emoji, boolean useStock) {
+        String id = BusinessTypes.isCustomId(customId) ? customId : BusinessTypes.newCustomId();
+        BusinessProfile profile = new BusinessProfile(id, true, new ArrayList<FieldDef>());
+        profile.nameRu = cleanLabel(nameRu);
+        profile.nameEn = cleanLabel(nameEn);
+        profile.emoji = cleanLabel(emoji);
+        profile.useStock = useStock;
         return profile;
+    }
+
+    /**
+     * Название профиля на нужном языке; если на этом языке пусто, берётся название на другом языке.
+     * Пустая строка, если название не задано ни на одном языке.
+     */
+    public String displayName(String lang) {
+        String ru = nameRu != null ? nameRu.trim() : "";
+        String en = nameEn != null ? nameEn.trim() : "";
+        String own = "en".equals(lang) ? en : ru;
+        String other = "en".equals(lang) ? ru : en;
+        return !own.isEmpty() ? own : other;
     }
 
     // ------------------------------------------------------------------ названия
@@ -109,13 +152,21 @@ public final class BusinessProfile {
         return f;
     }
 
-    /** Удаляет поле владельца. Поля пресета удалить нельзя, их можно только скрыть. */
+    /**
+     * Удаляет поле владельца. Поля встроенного пресета удалить нельзя, их можно только скрыть.
+     * В пользовательском профиле ({@link #custom} == true) все поля не встроенные, поэтому удаляется любое.
+     */
     public boolean removeCustomField(String key) {
         FieldDef f = find(key);
-        if (f == null || f.builtin) return false;
+        if (f == null || (!custom && f.builtin)) return false;
         fields.remove(f);
         renumber();
         return true;
+    }
+
+    /** Псевдоним {@link #removeCustomField(String)} для единообразного удаления полей. */
+    public boolean removeField(String key) {
+        return removeCustomField(key);
     }
 
     /** Переставляет поле на новую позицию в порядке показа (0 = первое). */
@@ -158,8 +209,14 @@ public final class BusinessProfile {
     public BusinessProfile copy() {
         List<FieldDef> copies = new ArrayList<>();
         for (FieldDef f : orderedFields()) copies.add(f.copy());
-        BusinessProfile copy = new BusinessProfile(presetKey, copies);
-        for (Map.Entry<String, String[]> e : terms.entrySet()) copy.setTerm(e.getKey(), e.getValue()[0], e.getValue()[1]);
+        BusinessProfile copy = new BusinessProfile(presetKey, custom, copies);
+        copy.nameRu = nameRu;
+        copy.nameEn = nameEn;
+        copy.emoji = emoji;
+        copy.useStock = useStock;
+        for (Map.Entry<String, String[]> e : terms.entrySet()) {
+            copy.setTerm(e.getKey(), e.getValue()[0], e.getValue()[1]);
+        }
         return copy;
     }
 
@@ -170,6 +227,11 @@ public final class BusinessProfile {
         try {
             root.put("schema", SCHEMA);
             root.put("preset", presetKey);
+            root.put("custom", custom);
+            root.put("nameRu", nameRu != null ? nameRu : "");
+            root.put("nameEn", nameEn != null ? nameEn : "");
+            root.put("emoji", emoji != null ? emoji : "");
+            root.put("useStock", useStock);
             JSONArray arr = new JSONArray();
             for (FieldDef f : orderedFields()) {
                 JSONObject o = new JSONObject();
@@ -213,20 +275,22 @@ public final class BusinessProfile {
     }
 
     /**
-     * Читает профиль из JSON. Никогда не бросает исключений: при любой ошибке, пустом значении
-     * или профиле более новой версии возвращается пресет без правок.
-     * Неизвестные ключи встроенных полей и повторы отбрасываются, недостающие поля пресета
-     * добавляются в конец.
+     * Читает профиль из JSON (поддерживаются schema=1 и schema=2). Никогда не бросает исключений:
+     * при любой ошибке, пустом значении или профиле более новой версии возвращается профиль по умолчанию.
+     * Неизвестные ключи встроенных полей и повторы отбрасываются; для встроенных пресетов
+     * недостающие поля пресета добавляются в конец.
      */
-    public static BusinessProfile fromJson(String json, String presetKey) {
-        String preset = BusinessTypes.normalize(presetKey);
-        if (json == null || json.trim().isEmpty()) return defaultFor(preset);
+    public static BusinessProfile fromJson(String json, String profileId) {
+        String id = BusinessTypes.normalize(profileId);
+        boolean isCustom = BusinessTypes.isCustomId(id);
+        if (json == null || json.trim().isEmpty()) return defaultFor(id);
         try {
             JSONObject root = new JSONObject(json);
-            if (root.optInt("schema", 1) > SCHEMA) return defaultFor(preset);
+            int schema = root.optInt("schema", 1);
+            if (schema > SCHEMA) return defaultFor(id);
 
             Map<String, FieldDef> catalog = new HashMap<>();
-            List<FieldDef> catalogList = BusinessPresets.builtinFields(preset);
+            List<FieldDef> catalogList = BusinessPresets.builtinFields(id);
             for (FieldDef f : catalogList) catalog.put(f.key, f);
 
             List<FieldDef> result = new ArrayList<>();
@@ -240,7 +304,7 @@ public final class BusinessProfile {
                     if (key.isEmpty() || !seen.add(key)) continue;
 
                     FieldDef f;
-                    if (catalog.containsKey(key)) {
+                    if (!isCustom && catalog.containsKey(key)) {
                         f = catalog.get(key);
                     } else if (FieldDef.isValidCustomKey(key)) {
                         f = FieldDef.custom(key, FieldType.fromCode(o.optString("type", "text")), "", "");
@@ -264,12 +328,25 @@ public final class BusinessProfile {
                     result.add(f);
                 }
             }
-            BusinessProfile profile = new BusinessProfile(preset, result);
+            BusinessProfile profile = new BusinessProfile(id, isCustom, result);
+
+            // Метаданные профиля: для встроенных подставляем значения пресета по умолчанию (совместимость со schema=1).
+            BusinessPresets.PresetInfo info = isCustom ? null : BusinessPresets.findPreset(id);
+            String defNameRu = info != null ? info.nameRu : "";
+            String defNameEn = info != null ? info.nameEn : "";
+            String defEmoji = info != null ? info.emoji : "";
+            boolean defUseStock = info == null || info.useStock;
+
+            profile.nameRu = root.has("nameRu") ? cleanLabel(root.optString("nameRu", "")) : defNameRu;
+            profile.nameEn = root.has("nameEn") ? cleanLabel(root.optString("nameEn", "")) : defNameEn;
+            profile.emoji = root.has("emoji") ? cleanLabel(root.optString("emoji", "")) : defEmoji;
+            profile.useStock = root.optBoolean("useStock", defUseStock);
+
             // Профиль, сохранённый до появления названий (нет ключа terms), получает названия пресета.
             // Если ключ есть, берётся ровно то, что сохранено, даже пустой набор.
             JSONObject termsJson = root.optJSONObject("terms");
             if (termsJson == null) {
-                for (Map.Entry<String, String[]> e : Terms.presetDefaults(preset).entrySet()) {
+                for (Map.Entry<String, String[]> e : Terms.presetDefaults(id).entrySet()) {
                     profile.setTerm(e.getKey(), e.getValue()[0], e.getValue()[1]);
                 }
             } else {
@@ -280,7 +357,7 @@ public final class BusinessProfile {
             }
             return profile;
         } catch (Exception e) {
-            return defaultFor(preset);
+            return defaultFor(id);
         }
     }
 

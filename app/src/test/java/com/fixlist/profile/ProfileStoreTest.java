@@ -162,4 +162,150 @@ public class ProfileStoreTest {
         assertTrue(ProfileStore.getStoredProfiles(p).isEmpty());
         assertNull(p.data.get("business_profile_laundry"));
     }
+
+    // ---------------------------------------------------- пользовательские профили
+
+    @Test
+    public void savingCustomProfileRegistersItAndPreservesBusinessType() {
+        FakePrefs p = new FakePrefs();
+        BusinessProfile salon = BusinessProfile.createCustom("Салон", "Salon", "✂️", false);
+        FieldDef service = salon.addCustomField(FieldType.TEXT, "Услуга", "Service");
+        ProfileStore.save(p, salon);
+        ProfileStore.setBusinessType(p, salon.presetKey);
+
+        assertEquals(salon.presetKey, ProfileStore.getBusinessType(p));
+        assertEquals(java.util.Collections.singletonList(salon.presetKey), ProfileStore.getCustomProfileIds(p));
+        assertEquals(
+                java.util.Arrays.asList("mobile_repair", "auto_service", salon.presetKey),
+                ProfileStore.listAllProfileIds(p)
+        );
+        assertEquals(2, ProfileStore.listBuiltinProfiles(p).size());
+        assertEquals(1, ProfileStore.listCustomProfiles(p).size());
+        assertTrue(ProfileStore.exists(p, salon.presetKey));
+        assertTrue(ProfileStore.exists(p, "mobile_repair"));
+        assertFalse(ProfileStore.exists(p, "c_deadbeef"));
+
+        BusinessProfile loaded = ProfileStore.load(p);
+        assertTrue(loaded.custom);
+        assertFalse(loaded.useStock);
+        assertEquals("Салон", loaded.nameRu);
+        assertNotNull(loaded.find(service.key));
+        assertTrue(ProfileStore.getStoredProfiles(p).containsKey(salon.presetKey));
+    }
+
+    @Test
+    public void duplicateFromBuiltinConvertsAllFieldsToEditableCustomFields() {
+        FakePrefs p = new FakePrefs();
+        BusinessProfile auto = ProfileStore.load(p, "auto_service");
+        auto.find("model").required = true;
+        auto.setTerm(Terms.STOCK, "Запчасти СТО", "Auto parts");
+        FieldDef extra = auto.addCustomField(FieldType.CHOICE, "Срочность", "Urgency");
+        extra.addOption("Обычная", "Normal");
+        extra.addOption("Срочно", "Urgent");
+        ProfileStore.save(p, auto);
+
+        BusinessProfile dup = ProfileStore.duplicateFrom(p, "auto_service", "Детейлинг", "Detailing", "✨");
+        assertTrue(dup.custom);
+        assertTrue(BusinessTypes.isCustomId(dup.presetKey));
+        assertEquals("Детейлинг", dup.nameRu);
+        assertEquals("Detailing", dup.nameEn);
+        assertEquals("✨", dup.emoji);
+        assertEquals(auto.useStock, dup.useStock);
+        assertEquals(6, dup.orderedFields().size());
+
+        for (FieldDef f : dup.orderedFields()) {
+            assertFalse("Все поля копии должны быть не-builtin", f.builtin);
+            assertTrue("Ключ поля должен быть формата u_...", FieldDef.isValidCustomKey(f.key));
+            assertFalse("Подпись поля не должна быть пустой", f.label("ru").isEmpty());
+            assertFalse("Английская подпись не должна быть пустой", f.label("en").isEmpty());
+        }
+        // Проверяем перенос флагов, вариантов и терминов
+        assertTrue(dup.orderedFields().get(0).required);
+        assertEquals(FieldType.NUMBER, dup.orderedFields().get(3).type);
+        assertEquals(FieldType.CHOICE, dup.orderedFields().get(5).type);
+        assertEquals(2, dup.orderedFields().get(5).options.size());
+        assertEquals("Заказ-наряды", dup.getTerm(Terms.ORDERS, "ru"));
+        assertEquals("Запчасти СТО", dup.getTerm(Terms.STOCK, "ru"));
+
+        // Любое поле можно удалить
+        assertTrue(dup.removeCustomField(dup.orderedFields().get(0).key));
+        assertEquals(5, dup.orderedFields().size());
+        // Дубликат уже сохранён и зарегистрирован
+        assertTrue(ProfileStore.getCustomProfileIds(p).contains(dup.presetKey));
+    }
+
+    @Test
+    public void deleteCustomSwitchesActiveBusinessTypeProperlyAndProtectsBuiltins() {
+        FakePrefs p = new FakePrefs();
+        assertFalse(ProfileStore.deleteCustom(p, "mobile_repair"));
+        assertFalse(ProfileStore.deleteCustom(p, "auto_service"));
+        assertFalse(ProfileStore.deleteCustom(p, "c_missing1"));
+
+        BusinessProfile first = BusinessProfile.createCustom("Первый", "First", "", true);
+        BusinessProfile second = BusinessProfile.createCustom("Второй", "Second", "", false);
+        ProfileStore.save(p, first);
+        ProfileStore.save(p, second);
+        ProfileStore.setBusinessType(p, first.presetKey);
+
+        // Удаляем активный первый -> должен переключиться на второй оставшийся кастомный
+        assertTrue(ProfileStore.deleteCustom(p, first.presetKey));
+        assertFalse(ProfileStore.exists(p, first.presetKey));
+        assertNull(p.data.get("business_profile_" + first.presetKey));
+        assertEquals(second.presetKey, ProfileStore.getBusinessType(p));
+
+        // Удаляем последний активный кастомный -> должен переключиться на DEFAULT (mobile_repair)
+        assertTrue(ProfileStore.deleteCustom(p, second.presetKey));
+        assertEquals(BusinessTypes.DEFAULT, ProfileStore.getBusinessType(p));
+        assertTrue(ProfileStore.getCustomProfileIds(p).isEmpty());
+    }
+
+    @Test
+    public void exportAndImportPreservesCustomProfilesAndSupportsLegacyWithoutCustomIdsArray() throws Exception {
+        FakePrefs src = new FakePrefs();
+        BusinessProfile custom = BusinessProfile.createCustom("Клининг", "Cleaning", "🧹", false);
+        FieldDef area = custom.addCustomField(FieldType.NUMBER, "Площадь", "Area");
+        custom.setTerm(Terms.STOCK, "Химия", "Chemicals");
+        ProfileStore.save(src, custom);
+        ProfileStore.setBusinessType(src, custom.presetKey);
+
+        JSONObject root = new JSONObject();
+        ProfileStore.exportTo(root, src);
+        assertEquals(custom.presetKey, root.getString("businessType"));
+        assertEquals(1, root.getJSONArray("customProfileIds").length());
+        assertEquals(custom.presetKey, root.getJSONArray("customProfileIds").getString(0));
+        assertTrue(root.getJSONObject("businessProfiles").has(custom.presetKey));
+
+        // Полный импорт с customProfileIds
+        FakePrefs dst = new FakePrefs();
+        ProfileStore.importFrom(new JSONObject(root.toString()), dst);
+        assertEquals(custom.presetKey, ProfileStore.getBusinessType(dst));
+        assertEquals(java.util.Collections.singletonList(custom.presetKey), ProfileStore.getCustomProfileIds(dst));
+        BusinessProfile restored = ProfileStore.load(dst);
+        assertTrue(restored.custom);
+        assertFalse(restored.useStock);
+        assertEquals("Клининг", restored.nameRu);
+        assertNotNull(restored.find(area.key));
+        assertEquals("Химия", restored.getTerm(Terms.STOCK, "ru"));
+
+        // Импорт JSON, где customProfileIds отсутствует, но c_... есть в businessProfiles
+        JSONObject withoutIds = new JSONObject(root.toString());
+        withoutIds.remove("customProfileIds");
+        FakePrefs dstLegacy = new FakePrefs();
+        ProfileStore.importFrom(withoutIds, dstLegacy);
+        assertEquals(custom.presetKey, ProfileStore.getBusinessType(dstLegacy));
+        assertTrue(ProfileStore.getCustomProfileIds(dstLegacy).contains(custom.presetKey));
+        assertEquals("Клининг", ProfileStore.load(dstLegacy).nameRu);
+    }
+
+    @Test
+    public void putStoredProfileAcceptsAndRegistersCustomId() {
+        FakePrefs p = new FakePrefs();
+        BusinessProfile custom = BusinessProfile.createCustom("Ателье", "Tailor", "🧵", false);
+        custom.addCustomField(FieldType.TEXT, "Изделие", "Garment");
+
+        ProfileStore.putStoredProfile(p, custom.presetKey, custom.toJson().toString());
+        assertTrue(ProfileStore.getCustomProfileIds(p).contains(custom.presetKey));
+        assertEquals("Ателье", ProfileStore.load(p, custom.presetKey).nameRu);
+        assertFalse(ProfileStore.load(p, custom.presetKey).useStock);
+    }
 }

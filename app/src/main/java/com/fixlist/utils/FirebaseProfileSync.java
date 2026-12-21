@@ -113,20 +113,22 @@ public class FirebaseProfileSync {
     }
 
     /**
-     * Сохраняет профили бизнеса (users/{uid}/businessProfiles/{пресет} = JSON-строка).
-     * Узел лежит рядом с settings, а не внутри него: saveProfile перезаписывает settings целиком.
-     * Каждый пресет пишется отдельно и только если он сохранялся локально, поэтому чужие записи
-     * в облаке этой операцией не стираются.
+     * Сохраняет все профили бизнеса (встроенные и пользовательские {@code c_...}) в
+     * {@code users/{uid}/businessProfiles}. Узел перезаписывается целиком, чтобы удалённые
+     * локально кастомные профили не воскресали при последующей загрузке.
      */
     public void saveBusinessProfiles(@NonNull android.content.SharedPreferences prefs) {
         String uid = currentUid();
         if (uid == null) return;
-        for (Map.Entry<String, String> e : com.fixlist.profile.ProfileStore.getStoredProfiles(prefs).entrySet()) {
-            rootRef.child(uid).child("businessProfiles").child(e.getKey()).setValue(e.getValue());
+        Map<String, String> stored = com.fixlist.profile.ProfileStore.getStoredProfiles(prefs);
+        Map<String, Object> payload = new HashMap<>();
+        for (Map.Entry<String, String> e : stored.entrySet()) {
+            payload.put(e.getKey(), e.getValue());
         }
+        rootRef.child(uid).child("businessProfiles").setValue(payload.isEmpty() ? null : payload);
     }
 
-    /** Загружает профили бизнеса из облака в локальные SharedPreferences. */
+    /** Загружает все профили бизнеса (встроенные и {@code c_...}) из облака в локальные SharedPreferences. */
     public void loadBusinessProfiles(@NonNull android.content.SharedPreferences prefs, @NonNull Runnable onComplete) {
         String uid = currentUid();
         if (uid == null) { onComplete.run(); return; }
@@ -135,9 +137,60 @@ public class FirebaseProfileSync {
                 .addListenerForSingleValueEvent(new ValueEventListener() {
                     @Override
                     public void onDataChange(@NonNull DataSnapshot snapshot) {
-                        for (String preset : com.fixlist.profile.BusinessTypes.all()) {
-                            String json = snapshot.child(preset).getValue(String.class);
-                            if (json != null) com.fixlist.profile.ProfileStore.putStoredProfile(prefs, preset, json);
+                        for (DataSnapshot child : snapshot.getChildren()) {
+                            String profileId = child.getKey();
+                            if (profileId == null || !com.fixlist.profile.BusinessTypes.isValidId(profileId)) continue;
+                            String json = child.getValue(String.class);
+                            if (json != null && !json.trim().isEmpty()) {
+                                com.fixlist.profile.ProfileStore.putStoredProfile(prefs, profileId, json);
+                            }
+                        }
+                        onComplete.run();
+                    }
+
+                    @Override
+                    public void onCancelled(@NonNull DatabaseError error) {
+                        onComplete.run();
+                    }
+                });
+    }
+
+    /**
+     * Сохраняет солёный PBKDF2-хэш и соль PIN владельца в {@code users/{uid}/access/ownerPin}
+     * (открытый PIN никогда не передаётся). Если PIN сброшен локально, узел в облаке очищается.
+     */
+    public void saveOwnerPinHash(@NonNull android.content.SharedPreferences prefs) {
+        String uid = currentUid();
+        if (uid == null) return;
+        DatabaseReference pinRef = rootRef.child(uid).child("access").child("ownerPin");
+        String hash = com.fixlist.access.OwnerPinStore.getHash(prefs);
+        String salt = com.fixlist.access.OwnerPinStore.getSalt(prefs);
+        if (hash == null || hash.isEmpty() || salt == null || salt.isEmpty()) {
+            pinRef.removeValue();
+            return;
+        }
+        Map<String, Object> pinData = new HashMap<>();
+        pinData.put("hash", hash);
+        pinData.put("salt", salt);
+        pinRef.setValue(pinData);
+    }
+
+    /**
+     * Загружает солёный PBKDF2-хэш и соль PIN владельца из {@code users/{uid}/access/ownerPin}
+     * и восстанавливает их в локальных настройках через {@link com.fixlist.access.OwnerPinStore#restoreHash}.
+     */
+    public void loadOwnerPinHash(@NonNull android.content.SharedPreferences prefs, @NonNull Runnable onComplete) {
+        String uid = currentUid();
+        if (uid == null) { onComplete.run(); return; }
+
+        rootRef.child(uid).child("access").child("ownerPin")
+                .addListenerForSingleValueEvent(new ValueEventListener() {
+                    @Override
+                    public void onDataChange(@NonNull DataSnapshot snapshot) {
+                        if (snapshot.exists()) {
+                            String hash = snapshot.child("hash").getValue(String.class);
+                            String salt = snapshot.child("salt").getValue(String.class);
+                            com.fixlist.access.OwnerPinStore.restoreHash(prefs, hash, salt);
                         }
                         onComplete.run();
                     }
