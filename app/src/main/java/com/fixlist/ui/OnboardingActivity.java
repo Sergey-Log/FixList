@@ -1,26 +1,45 @@
 package com.fixlist.ui;
 
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
 
 import com.fixlist.R;
+import com.fixlist.access.AccessManager;
+import com.fixlist.access.AccessPolicy;
+import com.fixlist.access.OwnerPinStore;
+import com.fixlist.access.SessionStore;
+import com.fixlist.data.database.AppDatabase;
+import com.fixlist.data.database.entity.Employee;
+import com.fixlist.profile.BusinessPresets;
+import com.fixlist.profile.BusinessTypes;
+import com.fixlist.profile.ProfileStore;
+import com.fixlist.ui.orders.OrderFormBuilder;
+import com.fixlist.ui.settings.ProfileEditorActivity;
 import com.fixlist.utils.FirebaseAuthHelper;
 import com.fixlist.utils.FirebaseDataSync;
 import com.fixlist.utils.FirebaseProfileSync;
 import com.google.android.material.button.MaterialButton;
 import com.google.firebase.auth.FirebaseUser;
+
+import java.util.List;
 
 /**
  * Онбординг из двух шагов: аккаунт (вход/регистрация/без регистрации) → выбор типа бизнеса → MainActivity.
@@ -38,6 +57,7 @@ public class OnboardingActivity extends AppCompatActivity {
     private final FirebaseAuthHelper authHelper = new FirebaseAuthHelper();
     private final FirebaseProfileSync profileSync = new FirebaseProfileSync();
 
+    private ActivityResultLauncher<Intent> createCustomProfileLauncher;
     private RadioGroup radioBusinessGroup;
     private TextView tvTitle;
     private TextView tvSubtitle;
@@ -62,6 +82,13 @@ public class OnboardingActivity extends AppCompatActivity {
         tvSubtitle = findViewById(R.id.tv_step_subtitle);
         stepContent = findViewById(R.id.step_content);
         btnNext = findViewById(R.id.btn_next);
+
+        createCustomProfileLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(), result -> {
+                    if (result.getResultCode() == RESULT_OK) {
+                        finishOnboarding();
+                    }
+                });
 
         showStep(0);
     }
@@ -92,14 +119,69 @@ public class OnboardingActivity extends AppCompatActivity {
             View form = LayoutInflater.from(this)
                     .inflate(R.layout.onboarding_step_business, stepContent, false);
             radioBusinessGroup = form.findViewById(R.id.radio_business);
+            View cardCreateCustom = form.findViewById(R.id.card_onboarding_create_custom);
+            if (cardCreateCustom != null) {
+                cardCreateCustom.setOnClickListener(v -> {
+                    Intent intent = new Intent(this, ProfileEditorActivity.class);
+                    intent.putExtra(ProfileEditorActivity.EXTRA_CREATE_NEW, true);
+                    createCustomProfileLauncher.launch(intent);
+                });
+            }
             stepContent.addView(form);
-            restoreBusinessRadio(getSavedBusinessType());
+            populateBusinessPresets(getSavedBusinessType());
 
             btnNext.setOnClickListener(v -> {
                 saveBusinessType();
                 finishOnboarding();
             });
         }
+    }
+
+    /** Динамически строит карточки выбора готовых шаблонов по BusinessPresets.presets(). */
+    private void populateBusinessPresets(String savedKey) {
+        if (radioBusinessGroup == null) return;
+        radioBusinessGroup.removeAllViews();
+        String lang = OrderFormBuilder.detectLang(this);
+        List<BusinessPresets.PresetInfo> presets = BusinessPresets.presets();
+        int padH = dpToPx(16);
+        int height = dpToPx(56);
+        int marginBottom = dpToPx(10);
+        int checkedId = View.NO_ID;
+        int firstId = View.NO_ID;
+
+        for (BusinessPresets.PresetInfo info : presets) {
+            RadioButton rb = new RadioButton(this);
+            int id = View.generateViewId();
+            rb.setId(id);
+            rb.setTag(info.key);
+            String name = "en".equals(lang) ? info.nameEn : info.nameRu;
+            String label = (info.emoji != null && !info.emoji.isEmpty()) ? info.emoji + "  " + name : name;
+            rb.setText(label);
+            rb.setTextSize(15f);
+            rb.setPadding(padH, 0, padH, 0);
+            rb.setGravity(Gravity.CENTER_VERTICAL);
+            rb.setButtonDrawable(null);
+            rb.setBackgroundResource(R.drawable.selector_business_item);
+
+            RadioGroup.LayoutParams lp = new RadioGroup.LayoutParams(
+                    RadioGroup.LayoutParams.MATCH_PARENT, height);
+            lp.bottomMargin = marginBottom;
+            rb.setLayoutParams(lp);
+            radioBusinessGroup.addView(rb);
+
+            if (firstId == View.NO_ID) firstId = id;
+            if (info.key.equals(savedKey)) checkedId = id;
+        }
+
+        if (checkedId != View.NO_ID) {
+            radioBusinessGroup.check(checkedId);
+        } else if (firstId != View.NO_ID) {
+            radioBusinessGroup.check(firstId);
+        }
+    }
+
+    private int dpToPx(int dp) {
+        return Math.round(dp * getResources().getDisplayMetrics().density);
     }
 
     private void updateDots() {
@@ -116,26 +198,31 @@ public class OnboardingActivity extends AppCompatActivity {
 
     private void saveBusinessType() {
         if (radioBusinessGroup == null) return;
-        int checked = radioBusinessGroup.getCheckedRadioButtonId();
-        String key = "mobile_repair";
-        if (checked == R.id.biz_auto) key = "auto_service";
-        getSharedPreferences(PREFS, MODE_PRIVATE)
-                .edit().putString(KEY_BUSINESS, key).apply();
+        int checkedId = radioBusinessGroup.getCheckedRadioButtonId();
+        String key = BusinessTypes.DEFAULT;
+        if (checkedId != View.NO_ID) {
+            View checkedView = radioBusinessGroup.findViewById(checkedId);
+            if (checkedView != null && checkedView.getTag() instanceof String) {
+                key = (String) checkedView.getTag();
+            }
+        }
+        ProfileStore.setBusinessType(getSharedPreferences(PREFS, MODE_PRIVATE), key);
     }
 
     private void finishOnboarding() {
-        getSharedPreferences(PREFS, MODE_PRIVATE)
-                .edit().putBoolean(KEY_ONBOARDING, true).apply();
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        prefs.edit().putBoolean(KEY_ONBOARDING, true).apply();
 
-        // Если пользователь вошёл/зарегистрировался — отправляем выбранный тип бизнеса в облако,
-        // чтобы на других устройствах при входе он подтянулся автоматически.
+        // Если пользователь вошёл/зарегистрировался — отправляем выбранный тип бизнеса и профили в облако,
+        // чтобы на других устройствах при входе они подтянулись автоматически.
         if (authHelper.isLoggedIn()) {
-            android.content.SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-            String biz = com.fixlist.profile.ProfileStore.getBusinessType(prefs);
+            String biz = ProfileStore.getBusinessType(prefs);
             int theme = prefs.getInt("theme_mode", 2);
             int lang = prefs.getInt("language", 0);
             profileSync.saveProfile(biz, theme, lang);
+            profileSync.saveBusinessProfiles(prefs);
             profileSync.savePayoutSettings(prefs);
+            profileSync.saveOwnerPinHash(prefs);
         }
 
         startActivity(new Intent(this, MainActivity.class));
@@ -143,55 +230,73 @@ public class OnboardingActivity extends AppCompatActivity {
     }
 
     /**
-     * После входа в существующий аккаунт: если в облаке уже есть сохранённый профиль
-     * (тип бизнеса/тема/язык) — подтягиваем его и все данные, минуя шаг выбора бизнеса.
-     * Если профиля ещё нет (новый аккаунт без данных) — даём выбрать бизнес вручную, как обычно.
+     * После входа в существующий аккаунт: дожидаемся загрузки всех профилей бизнеса,
+     * хэша PIN владельца, настроек выплат и данных (включая сотрудников с их pinHash/pinSalt).
+     * Если у аккаунта задан PIN владельца или есть сотрудники с доступом, сбрасываем локальную
+     * сессию, чтобы MainActivity сразу потребовал выбор роли и ввод PIN.
      */
     private void pullExistingAccountOrPickBusiness() {
+        final SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         profileSync.loadProfile(new FirebaseProfileSync.ProfileCallback() {
             @Override
             public void onLoaded(@androidx.annotation.Nullable String businessType, int themeMode, int language) {
+                if (isFinishing() || isDestroyed()) return;
                 if (businessType == null) {
                     showStep(1);
                     return;
                 }
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                        .putString(KEY_BUSINESS, com.fixlist.profile.BusinessTypes.normalize(businessType))
+                prefs.edit()
+                        .putString(KEY_BUSINESS, BusinessTypes.normalize(businessType))
                         .putInt("theme_mode", themeMode)
                         .putInt("language", language)
                         .apply();
-                profileSync.loadBusinessProfiles(getSharedPreferences(PREFS, MODE_PRIVATE), () -> {});
-                profileSync.loadPayoutSettings(getSharedPreferences(PREFS, MODE_PRIVATE), () -> {});
-                new FirebaseDataSync().pullAllData(OnboardingActivity.this, new FirebaseDataSync.SyncCallback() {
-                    @Override
-                    public void onComplete() {
-                        getSharedPreferences(PREFS, MODE_PRIVATE)
-                                .edit().putBoolean(KEY_ONBOARDING, true).apply();
-                        startActivity(new Intent(OnboardingActivity.this, MainActivity.class));
-                        finish();
-                    }
 
-                    @Override
-                    public void onError(String msg) {
-                        // Не удалось подтянуть данные — не блокируем пользователя, даём продолжить вручную
-                        showStep(1);
-                    }
+                profileSync.loadBusinessProfiles(prefs, () -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    profileSync.loadOwnerPinHash(prefs, () -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        profileSync.loadPayoutSettings(prefs, () -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            new FirebaseDataSync().pullAllData(OnboardingActivity.this, new FirebaseDataSync.SyncCallback() {
+                                @Override
+                                public void onComplete() {
+                                    if (isFinishing() || isDestroyed()) return;
+                                    final Context appCtx = getApplicationContext();
+                                    new Thread(() -> {
+                                        List<Employee> employees = AppDatabase.getInstance(appCtx)
+                                                .employeeDao().getAllSync();
+                                        boolean ownerHasPin = OwnerPinStore.hasPin(prefs);
+                                        if (AccessPolicy.isLoginRequired(ownerHasPin, employees)) {
+                                            SessionStore.clear(prefs);
+                                            AccessManager.reset();
+                                        }
+                                        runOnUiThread(() -> {
+                                            if (isFinishing() || isDestroyed()) return;
+                                            prefs.edit().putBoolean(KEY_ONBOARDING, true).apply();
+                                            startActivity(new Intent(OnboardingActivity.this, MainActivity.class));
+                                            finish();
+                                        });
+                                    }).start();
+                                }
+
+                                @Override
+                                public void onError(String msg) {
+                                    if (isFinishing() || isDestroyed()) return;
+                                    // Не удалось подтянуть данные — не блокируем пользователя, даём продолжить вручную
+                                    showStep(1);
+                                }
+                            });
+                        });
+                    });
                 });
             }
 
             @Override
             public void onError(@NonNull String message) {
+                if (isFinishing() || isDestroyed()) return;
                 showStep(1);
             }
         });
-    }
-
-    private void restoreBusinessRadio(String key) {
-        if (radioBusinessGroup == null) return;
-        switch (key) {
-            case "auto_service": radioBusinessGroup.check(R.id.biz_auto);   break;
-            default:             radioBusinessGroup.check(R.id.biz_mobile); break;
-        }
     }
 
     private String getSavedBusinessType() {

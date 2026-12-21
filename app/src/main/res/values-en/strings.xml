@@ -720,4 +720,62 @@
     <string name="org_invite_already_used">This invite code was already used</string>
     <string name="org_invite_own_org">Cannot join your own organization</string>
     <string name="org_access_revoked">Access to the organization was revoked by the owner</string>
+
+    <!-- Business profiles, from-scratch builder, updated settings and onboarding (Stage 3) -->
+    <string name="settings_business_section_title">Business</string>
+    <string name="settings_business_profiles">Business profiles</string>
+    <string name="settings_employees_and_roles">Employees and roles</string>
+    <string name="settings_backup_row_title">Backup (JSON and cloud)</string>
+    <string name="settings_backup_dialog_title">Backup &amp; cloud</string>
+    <string name="settings_backup_export_desc">Save orders, clients, warehouse, and profiles to a local JSON file</string>
+    <string name="settings_backup_import_desc">Restore data and profiles from a previously saved JSON file</string>
+    <string name="settings_sync_push_desc">Upload current data to your Firebase cloud account</string>
+    <string name="settings_sync_pull_desc">Download data from your cloud account, replacing local data</string>
+
+    <string name="profiles_title">Business profiles</string>
+    <string name="profiles_header_title">Profile builder</string>
+    <string name="profiles_header_subtitle">Customize order card fields, warehouse, and section names for your business — from scratch or based on a template.</string>
+    <string name="profiles_create_custom_btn">Create custom profile from scratch</string>
+    <string name="profiles_section_my">My profiles</string>
+    <string name="profiles_my_empty">No custom profiles yet. Create one from scratch or duplicate a template.</string>
+    <string name="profiles_section_presets">Ready templates</string>
+    <string name="profiles_badge_active">Active</string>
+    <string name="profiles_meta_stock_on">Warehouse on • fields: %1$d</string>
+    <string name="profiles_meta_stock_off">Warehouse off • fields: %1$d</string>
+    <string name="profiles_action_configure">Configure</string>
+    <string name="profiles_action_duplicate">Create copy</string>
+    <string name="profiles_switched">Active profile: %1$s</string>
+    <string name="profiles_duplicated">Profile copy created</string>
+    <string name="profiles_delete_title">Delete profile?</string>
+    <string name="profiles_delete_message">Profile \"%1$s\" will be deleted. Existing orders will be kept.</string>
+    <string name="profiles_deleted">Profile deleted</string>
+    <string name="profiles_unnamed">Untitled</string>
+
+    <string name="profile_editor_new_title">New profile</string>
+    <string name="profile_editor_new_header">New profile from scratch</string>
+    <string name="profile_editor_new_hint">Set a name, icon, and order fields. You can change everything later at any time.</string>
+    <string name="profile_section_general">General</string>
+    <string name="profile_name_ru_hint">Profile name *</string>
+    <string name="profile_name_en_hint">English name (optional)</string>
+    <string name="profile_error_name_empty">Please enter a profile name</string>
+    <string name="profile_emoji_label">Profile icon</string>
+    <string name="profile_emoji_none">No icon</string>
+    <string name="profile_use_stock_title">Use warehouse and parts</string>
+    <string name="profile_use_stock_hint">Enables the warehouse tab and parts in orders. Photos in orders are always available.</string>
+    <string name="profile_section_fields">Order card fields</string>
+    <string name="profile_fields_empty_hint">No fields yet. Tap \"Add field\" to build your order card.</string>
+    <string name="profile_section_terms">Section and role names</string>
+    <string name="profile_term_stock">Warehouse tab</string>
+    <string name="profile_create_button">Create profile</string>
+    <string name="profile_created">Profile created</string>
+    <string name="profile_delete_button">Delete profile</string>
+    <string name="profile_reset_preset">Reset preset settings</string>
+    <string name="profile_field_name_main">Name *</string>
+    <string name="profile_field_name_main_optional">Name</string>
+    <string name="profile_field_name_en_optional">In English (optional)</string>
+    <string name="profile_term_reset">Reset</string>
+
+    <string name="onboarding_create_custom_title">Create your own profile from scratch</string>
+    <string name="onboarding_create_custom_subtitle">Custom order fields, icon, warehouse, and section names</string>
+    <string name="onboarding_or_template">Or start with a ready template</string>
 </resources>

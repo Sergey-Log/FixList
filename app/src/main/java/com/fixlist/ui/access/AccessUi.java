@@ -30,6 +30,7 @@ import com.fixlist.data.database.AppDatabase;
 import com.fixlist.data.database.entity.Employee;
 import com.fixlist.profile.ProfileStore;
 import com.fixlist.utils.FirebaseAuthHelper;
+import com.fixlist.utils.FirebaseProfileSync;
 import com.google.android.material.textfield.TextInputLayout;
 import com.google.firebase.auth.FirebaseUser;
 
@@ -383,6 +384,8 @@ public final class AccessUi {
                 return;
             }
             OwnerPinStore.setPin(prefs, pin);
+            // Синхронизируем хэш PIN владельца в аккаунт бизнеса (открытый PIN не передаётся)
+            new FirebaseProfileSync().saveOwnerPinHash(prefs);
             if (mode == PinMode.SETTINGS) {
                 // Владелец уже авторизован: запоминаем его сессию, чтобы при следующем запуске PIN не спрашивался.
                 AccessUser owner = AccessUser.owner(ownerLabel(activity));
@@ -407,6 +410,8 @@ public final class AccessUi {
                         return;
                     }
                     OwnerPinStore.clear(prefs);
+                    // Очищаем хэш PIN владельца в облачном аккаунте бизнеса
+                    new FirebaseProfileSync().saveOwnerPinHash(prefs);
                     SessionStore.clear(prefs);
                     AccessManager.setCurrent(AccessUser.owner(null));
                     Toast.makeText(activity, R.string.access_pin_removed, Toast.LENGTH_SHORT).show();

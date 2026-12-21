@@ -5,9 +5,8 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.LayoutInflater;
 import android.view.View;
-import android.widget.ArrayAdapter;
-import android.widget.AutoCompleteTextView;
 import android.widget.EditText;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -31,15 +30,22 @@ import com.fixlist.R;
 import com.fixlist.access.AccessManager;
 import com.fixlist.data.database.AppDatabase;
 import com.fixlist.data.database.entity.Employee;
+import com.fixlist.profile.BusinessProfile;
+import com.fixlist.profile.ProfileStore;
 import com.fixlist.sync.OrgManager;
 import com.fixlist.sync.OrgStore;
 import com.fixlist.sync.OrgSyncManager;
+import com.fixlist.ui.common.SeamlessDropdownHelper;
+import com.fixlist.ui.common.SeamlessDropdownView;
+import com.fixlist.ui.orders.OrderFormBuilder;
+import com.fixlist.ui.settings.ProfilesActivity;
 import com.fixlist.utils.FirebaseAuthHelper;
 import com.fixlist.utils.FirebaseDataSync;
 import com.fixlist.utils.FirebaseProfileSync;
 import com.fixlist.utils.JsonExportHelper;
 import com.fixlist.utils.JsonImportHelper;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.textfield.TextInputLayout;
 import com.google.firebase.auth.FirebaseUser;
 
 import java.util.List;
@@ -51,9 +57,12 @@ public class SettingsActivity extends AppCompatActivity {
     private final FirebaseAuthHelper authHelper = new FirebaseAuthHelper();
     private final FirebaseProfileSync profileSync = new FirebaseProfileSync();
 
-    private AutoCompleteTextView spinnerBusiness;
-    private AutoCompleteTextView spinnerTheme;
-    private AutoCompleteTextView spinnerLanguage;
+    private TextInputLayout layoutTheme;
+    private TextInputLayout layoutLanguage;
+    private SeamlessDropdownView spinnerTheme;
+    private SeamlessDropdownView spinnerLanguage;
+    private SeamlessDropdownHelper themeDropdownHelper;
+    private SeamlessDropdownHelper languageDropdownHelper;
 
     private LinearLayout layoutAuth;
     private LinearLayout layoutNotLoggedIn;
@@ -64,11 +73,6 @@ public class SettingsActivity extends AppCompatActivity {
     private MaterialButton btnLogout;
     private MaterialButton btnChangePassword;
 
-    private String[] businessLabels;
-    // Типы бизнеса (пресеты). Порядок совпадает с массивом business_type_labels в strings.xml.
-    private final String[] businessKeys = {
-            "mobile_repair", "auto_service"
-    };
     private String[] themeLabels;
     private final String[] languageLabels = { "Русский", "English" };
 
@@ -86,6 +90,14 @@ public class SettingsActivity extends AppCompatActivity {
         // registerForActivityResult можно вызвать только один раз за жизнь Activity
         // и обязательно до перехода в STARTED — поэтому не в bindScreen(), а только тут.
         registerLaunchers();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateBusinessProfileStatus();
+        updateOwnerPinStatus();
+        refreshDropdownAdapters();
     }
 
     /**
@@ -119,18 +131,14 @@ public class SettingsActivity extends AppCompatActivity {
 
         toolbar.setNavigationOnClickListener(v -> finish());
 
-        spinnerBusiness = findViewById(R.id.spinner_business);
+        layoutTheme = findViewById(R.id.layout_theme);
+        layoutLanguage = findViewById(R.id.layout_language);
         spinnerTheme = findViewById(R.id.spinner_theme);
         spinnerLanguage = findViewById(R.id.spinner_language);
 
         initAuthViews();
         // Загружаем строки из ресурсов — чтобы переводились при смене языка
-        businessLabels = getResources().getStringArray(R.array.business_type_labels);
-        themeLabels = new String[]{
-                getString(R.string.settings_theme_light),
-                getString(R.string.settings_theme_dark),
-                getString(R.string.settings_theme_system)
-        };
+        themeLabels = buildThemeLabels();
         setupSpinners();
         setupBackup();
         setupEmployees();
@@ -140,6 +148,41 @@ public class SettingsActivity extends AppCompatActivity {
 
         applyOwnerOnlyVisibility();
         updateAuthUI();
+    }
+
+    private String[] buildThemeLabels() {
+        return new String[]{
+                getString(R.string.settings_theme_light),
+                getString(R.string.settings_theme_dark),
+                getString(R.string.settings_theme_system)
+        };
+    }
+
+    /** Обновляет подпись активного профиля бизнеса в строке «Профили бизнеса». */
+    private void updateBusinessProfileStatus() {
+        TextView statusView = findViewById(R.id.text_business_profile_status);
+        if (statusView == null) return;
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        BusinessProfile active = ProfileStore.load(prefs);
+        String lang = OrderFormBuilder.detectLang(this);
+        String name = active.displayName(lang);
+        if (name.isEmpty()) name = getString(R.string.profiles_unnamed);
+        String label = (active.emoji != null && !active.emoji.trim().isEmpty())
+                ? active.emoji.trim() + "  " + name
+                : name;
+        statusView.setText(label);
+    }
+
+    /** Обновляет адаптеры выпадающих списков Тема/Язык на лету через setItems(...) без пересоздания экрана. */
+    private void refreshDropdownAdapters() {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        themeLabels = buildThemeLabels();
+        if (themeDropdownHelper != null) {
+            themeDropdownHelper.setItems(themeLabels, prefs.getInt("theme_mode", 2));
+        }
+        if (languageDropdownHelper != null) {
+            languageDropdownHelper.setItems(languageLabels, prefs.getInt("language", 0));
+        }
     }
 
     /**
@@ -713,159 +756,96 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void setupSpinners() {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        setupBusinessSpinner(prefs);
         setupThemeSpinner(prefs);
         setupLanguageSpinner(prefs);
     }
 
-    /**
-     * ✅ Фикс бага стандартного AutoCompleteTextView: как только в поле уже стоит
-     * текст (например, ранее выбранный пункт), при повторном открытии список сам
-     * фильтруется по этому тексту и большинство пунктов пропадает — а раз реальная
-     * позиция элемента в отфильтрованном списке смещается, но код читает её как
-     * индекс в исходном массиве, выбор "съезжает" на другой пункт (например, тема
-     * переключается на противоположную, а язык вообще нельзя сменить, потому что
-     * второй пункт просто не показывается). Этот адаптер игнорирует фильтрацию и
-     * всегда показывает полный список в исходном порядке.
-     */
-    private ArrayAdapter<String> nonFilteringAdapter(String[] items) {
-        return new ArrayAdapter<String>(this, android.R.layout.simple_dropdown_item_1line, items) {
-            @NonNull
-            @Override
-            public android.widget.Filter getFilter() {
-                return new android.widget.Filter() {
-                    @Override
-                    protected FilterResults performFiltering(CharSequence constraint) {
-                        FilterResults results = new FilterResults();
-                        results.values = items;
-                        results.count = items.length;
-                        return results;
-                    }
-
-                    @Override
-                    protected void publishResults(CharSequence constraint, FilterResults results) {
-                        // Намеренно ничего не меняем в списке — список всегда полный.
-                        notifyDataSetChanged();
-                    }
-                };
-            }
-        };
-    }
-
-    private void setupBusinessSpinner(SharedPreferences prefs) {
-        ArrayAdapter<String> bizAdapter = nonFilteringAdapter(businessLabels);
-        spinnerBusiness.setAdapter(bizAdapter);
-        String savedBiz = com.fixlist.profile.BusinessTypes.normalize(
-                getStringSafe(prefs, "business_type", "mobile_repair"));
-        spinnerBusiness.setText(businessLabels[bizKeyToIndex(savedBiz)], false);
-        spinnerBusiness.setOnItemClickListener((parent, view, position, id) -> {
-            if (!AccessManager.isOwner()) {
-                Toast.makeText(this, R.string.access_owner_only, Toast.LENGTH_SHORT).show();
-                return;
-            }
-            prefs.edit().putString("business_type", businessKeys[position]).apply();
-            syncProfileToFirebase();
-        });
-    }
-
     private void setupThemeSpinner(SharedPreferences prefs) {
-        ArrayAdapter<String> themeAdapter = nonFilteringAdapter(themeLabels);
-        spinnerTheme.setAdapter(themeAdapter);
         int savedTheme = prefs.getInt("theme_mode", 2);
-        spinnerTheme.setText(themeLabels[savedTheme], false);
-
-        spinnerTheme.setOnItemClickListener((parent, view, position, id) -> {
-            prefs.edit().putInt("theme_mode", position).apply();
-            spinnerTheme.setText(themeLabels[position], false);
-            int nightMode;
-            if (position == 0) nightMode = AppCompatDelegate.MODE_NIGHT_NO;
-            else if (position == 1) nightMode = AppCompatDelegate.MODE_NIGHT_YES;
-            else nightMode = AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
-            // ✅ Откладываем через post(): setDefaultNightMode() пересоздаёт Activity,
-            // и если сделать это прямо тут же, само выпадающее меню ещё не успевает
-            // до конца закрыться (AutoCompleteTextView ещё выполняет свою часть
-            // обработки клика) — экран начинает рушиться посреди этого и список
-            // рисуется криво/пустым. post() откладывает вызов на сразу после того,
-            // как текущий клик полностью обработан.
-            spinnerTheme.post(() -> AppCompatDelegate.setDefaultNightMode(nightMode));
-        });
+        themeDropdownHelper = SeamlessDropdownHelper.bind(
+                layoutTheme,
+                spinnerTheme,
+                themeLabels,
+                savedTheme,
+                (position, label) -> {
+                    prefs.edit().putInt("theme_mode", position).apply();
+                    int nightMode;
+                    if (position == 0) nightMode = AppCompatDelegate.MODE_NIGHT_NO;
+                    else if (position == 1) nightMode = AppCompatDelegate.MODE_NIGHT_YES;
+                    else nightMode = AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
+                    AppCompatDelegate.setDefaultNightMode(nightMode);
+                }
+        );
     }
 
     /**
-     * Spinner языка — сохраняем и применяем сразу через LocaleHelper (AppCompat
-     * per-app locales). Экран мгновенно перерисуется на новом языке; MainActivity
-     * позади пересоздастся тихо сам, когда станет видимым — без ручного перезапуска.
+     * Выпадающий список языка через SeamlessDropdownHelper: сохраняем и применяем
+     * сразу через LocaleHelper (AppCompat per-app locales). Адаптеры обновляются
+     * на лету через setItems(...) без пересоздания Activity.
      */
     private void setupLanguageSpinner(SharedPreferences prefs) {
-        ArrayAdapter<String> langAdapter = nonFilteringAdapter(languageLabels);
-        spinnerLanguage.setAdapter(langAdapter);
         int savedLang = prefs.getInt("language", 0);
-        spinnerLanguage.setText(languageLabels[savedLang], false);
-
-        spinnerLanguage.setOnItemClickListener((parent, view, position, id) -> {
-            prefs.edit().putInt("language", position).apply();
-            spinnerLanguage.setText(languageLabels[position], false);
-            if (AccessManager.isOwner()) {
-                syncProfileToFirebase();
-            }
-            // ✅ Откладываем через post(), чтобы не запускать обновление экрана прямо
-            // посреди закрытия выпадающего списка (тот же приём, что и для темы).
-            // Экран сам обрабатывает смену языка через onConfigurationChanged()
-            // (см. android:configChanges="locale" в манифесте) — без пересоздания
-            // Activity, поэтому вспышки почти нет.
-            spinnerLanguage.post(() -> com.fixlist.utils.LocaleHelper.applyLanguage(position));
-        });
+        languageDropdownHelper = SeamlessDropdownHelper.bind(
+                layoutLanguage,
+                spinnerLanguage,
+                languageLabels,
+                savedLang,
+                (position, label) -> {
+                    prefs.edit().putInt("language", position).apply();
+                    if (AccessManager.isOwner()) {
+                        syncProfileToFirebase();
+                    }
+                    com.fixlist.utils.LocaleHelper.applyLanguage(position);
+                    refreshDropdownAdapters();
+                }
+        );
     }
 
     private void setupBackup() {
-        AutoCompleteTextView spinnerBackupJson = findViewById(R.id.spinner_backup_json);
-        AutoCompleteTextView spinnerSync = findViewById(R.id.spinner_sync);
         textLastSync = findViewById(R.id.text_last_sync);
         updateLastSyncLabel();
 
-        String[] backupOptions = {
-                getString(R.string.settings_backup_export_json),
-                getString(R.string.settings_backup_import_json)
-        };
-        ArrayAdapter<String> backupAdapter = new ArrayAdapter<>(
-                this, android.R.layout.simple_dropdown_item_1line, backupOptions);
-        spinnerBackupJson.setAdapter(backupAdapter);
-        spinnerBackupJson.setOnItemClickListener((parent, view, position, id) -> {
-            spinnerBackupJson.setText("", false);
-            if (!AccessManager.isOwner()) {
-                Toast.makeText(this, R.string.access_owner_only, Toast.LENGTH_SHORT).show();
-                return;
-            }
-            if (position == 0) {
-                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("application/json");
-                intent.putExtra(Intent.EXTRA_TITLE,
-                        "fixlist_export_" + System.currentTimeMillis() + ".json");
-                exportJsonLauncher.launch(intent);
-            } else {
-                confirmOverwrite(() -> {
-                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                    intent.addCategory(Intent.CATEGORY_OPENABLE);
-                    intent.setType("application/json");
-                    importJsonLauncher.launch(intent);
-                });
-            }
+        View rowBackup = findViewById(R.id.row_backup_actions);
+        if (rowBackup != null) {
+            rowBackup.setOnClickListener(v -> showBackupActionsDialog());
+        }
+    }
+
+    /** Диалог-меню резервного копирования (JSON и облако) с крестиком 48dp сверху и крупными кнопками. */
+    private void showBackupActionsDialog() {
+        if (!AccessManager.isOwner()) {
+            Toast.makeText(this, R.string.access_owner_only, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        View view = LayoutInflater.from(this).inflate(R.layout.dialog_backup_actions, null);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(view)
+                .create();
+
+        view.findViewById(R.id.btn_backup_dialog_close).setOnClickListener(v -> dialog.dismiss());
+
+        view.findViewById(R.id.btn_backup_export_json).setOnClickListener(v -> {
+            dialog.dismiss();
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/json");
+            intent.putExtra(Intent.EXTRA_TITLE,
+                    "fixlist_export_" + System.currentTimeMillis() + ".json");
+            exportJsonLauncher.launch(intent);
         });
 
-        String[] syncOptions = {
-                getString(R.string.settings_sync_push),
-                getString(R.string.settings_sync_pull)
-        };
-        ArrayAdapter<String> syncAdapter = new ArrayAdapter<>(
-                this, android.R.layout.simple_dropdown_item_1line, syncOptions);
-        spinnerSync.setAdapter(syncAdapter);
-        spinnerSync.setOnItemClickListener((parent, view, position, id) -> {
-            spinnerSync.setText("", false);
-            if (!AccessManager.isOwner()) {
-                Toast.makeText(this, R.string.access_owner_only, Toast.LENGTH_SHORT).show();
-                return;
-            }
+        view.findViewById(R.id.btn_backup_import_json).setOnClickListener(v -> {
+            dialog.dismiss();
+            confirmOverwrite(() -> {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("application/json");
+                importJsonLauncher.launch(intent);
+            });
+        });
+
+        view.findViewById(R.id.btn_backup_cloud_push).setOnClickListener(v -> {
+            dialog.dismiss();
             if (authHelper.getCurrentUser() == null) {
                 Toast.makeText(this, R.string.settings_sync_need_login, Toast.LENGTH_SHORT).show();
                 return;
@@ -875,17 +855,29 @@ public class SettingsActivity extends AppCompatActivity {
                 return;
             }
             try {
-                if (position == 0) {
-                    new FirebaseDataSync().pushAllData(this);
-                    saveLastSyncTime();
-                    Toast.makeText(this, R.string.settings_sync_started, Toast.LENGTH_SHORT).show();
-                } else {
-                    confirmOverwrite(this::pullDataFromFirebase);
-                }
+                new FirebaseDataSync().pushAllData(this);
+                syncProfileToFirebase();
+                saveLastSyncTime();
+                Toast.makeText(this, R.string.settings_sync_started, Toast.LENGTH_SHORT).show();
             } catch (Exception e) {
                 Toast.makeText(this, getString(R.string.settings_sync_unavailable, e.getMessage()), Toast.LENGTH_LONG).show();
             }
         });
+
+        view.findViewById(R.id.btn_backup_cloud_pull).setOnClickListener(v -> {
+            dialog.dismiss();
+            if (authHelper.getCurrentUser() == null) {
+                Toast.makeText(this, R.string.settings_sync_need_login, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (!com.fixlist.utils.PremiumAccessGate.isPremiumAvailable(this)) {
+                Toast.makeText(this, com.fixlist.utils.PremiumAccessGate.getUnavailableMessageRes(), Toast.LENGTH_SHORT).show();
+                return;
+            }
+            confirmOverwrite(this::pullDataFromFirebase);
+        });
+
+        dialog.show();
     }
 
     public static final String KEY_OWNER_PERCENT = "payout_owner_percent";
@@ -1340,14 +1332,18 @@ public class SettingsActivity extends AppCompatActivity {
                 com.fixlist.ui.access.AccessUi.showOwnerPinSettings(this, this::updateOwnerPinStatus));
         updateOwnerPinStatus();
 
-        // Редактор полей карточки заказа (скрыть, переименовать, добавить свои поля)
-        findViewById(R.id.btn_profile_editor).setOnClickListener(v -> {
-            if (!AccessManager.isOwner()) {
-                Toast.makeText(this, R.string.access_owner_only, Toast.LENGTH_SHORT).show();
-                return;
-            }
-            startActivity(new android.content.Intent(this, com.fixlist.ui.settings.ProfileEditorActivity.class));
-        });
+        // Профили бизнеса: переход на отдельную страницу выбора и конструктора профилей
+        View rowProfiles = findViewById(R.id.row_business_profiles);
+        if (rowProfiles != null) {
+            rowProfiles.setOnClickListener(v -> {
+                if (!AccessManager.isOwner()) {
+                    Toast.makeText(this, R.string.access_owner_only, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                startActivity(new Intent(this, ProfilesActivity.class));
+            });
+        }
+        updateBusinessProfileStatus();
         if (orderTemplatesLiveData == null) {
             orderTemplatesLiveData = AppDatabase.getInstance(this).orderTemplateDao().getAll();
             orderTemplatesLiveData.observe(this, this::updateOrderTemplatesStatusLabel);
@@ -1783,7 +1779,7 @@ public class SettingsActivity extends AppCompatActivity {
             startActivity(intent);
         });
 
-        MaterialButton btnAbout = findViewById(R.id.btn_about);
+        View btnAbout = findViewById(R.id.btn_about);
         btnAbout.setOnClickListener(v -> {
             android.widget.ScrollView sv = new android.widget.ScrollView(this);
             android.widget.TextView tv = new android.widget.TextView(this);
@@ -1802,8 +1798,8 @@ public class SettingsActivity extends AppCompatActivity {
                     .show();
         });
 
-        // Пункт 5: политика конфиденциальности — та же кнопка, что "О приложении"
-        MaterialButton btnPrivacyPolicy = findViewById(R.id.btn_privacy_policy);
+        // Пункт 5: политика конфиденциальности — строкой-переходом рядом с «О приложении»
+        View btnPrivacyPolicy = findViewById(R.id.btn_privacy_policy);
         btnPrivacyPolicy.setOnClickListener(v -> {
             android.widget.ScrollView sv = new android.widget.ScrollView(this);
             android.widget.TextView tv = new android.widget.TextView(this);
@@ -1868,13 +1864,6 @@ public class SettingsActivity extends AppCompatActivity {
                         }).start();
                     }
                 });
-    }
-
-    private int bizKeyToIndex(String key) {
-        for (int i = 0; i < businessKeys.length; i++) {
-            if (businessKeys[i].equals(key)) return i;
-        }
-        return 0;
     }
 
     private String getStringSafe(SharedPreferences prefs, String key, String def) {
@@ -1965,6 +1954,7 @@ public class SettingsActivity extends AppCompatActivity {
         profileSync.saveProfile(biz, theme, lang);
         profileSync.savePayoutSettings(prefs);
         profileSync.saveBusinessProfiles(prefs);
+        profileSync.saveOwnerPinHash(prefs);
     }
 
     private void loadProfileFromFirebaseAndApply() {
@@ -1982,7 +1972,8 @@ public class SettingsActivity extends AppCompatActivity {
                         .putInt("language", language)
                         .apply();
                 profileSync.loadBusinessProfiles(prefs,
-                        () -> profileSync.loadPayoutSettings(prefs, () -> recreate()));
+                        () -> profileSync.loadOwnerPinHash(prefs,
+                                () -> profileSync.loadPayoutSettings(prefs, () -> recreate())));
             }
 
             @Override

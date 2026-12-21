@@ -720,4 +720,62 @@
     <string name="org_invite_already_used">Этот код уже использован</string>
     <string name="org_invite_own_org">Нельзя присоединиться к собственной организации</string>
     <string name="org_access_revoked">Доступ к организации отключён владельцем</string>
+
+    <!-- Профили бизнеса, конструктор с нуля, обновлённые настройки и онбординг (Этап 3) -->
+    <string name="settings_business_section_title">Бизнес</string>
+    <string name="settings_business_profiles">Профили бизнеса</string>
+    <string name="settings_employees_and_roles">Сотрудники и роли</string>
+    <string name="settings_backup_row_title">Резервное копирование (JSON и облако)</string>
+    <string name="settings_backup_dialog_title">Резервное копирование</string>
+    <string name="settings_backup_export_desc">Сохранить заказы, клиентов, склад и профили в JSON-файл на устройстве</string>
+    <string name="settings_backup_import_desc">Восстановить данные и профили из ранее сохранённого JSON-файла</string>
+    <string name="settings_sync_push_desc">Отправить текущие данные в облачный аккаунт Firebase</string>
+    <string name="settings_sync_pull_desc">Загрузить данные из облачного аккаунта с заменой локальных</string>
+
+    <string name="profiles_title">Профили бизнеса</string>
+    <string name="profiles_header_title">Конструктор профилей</string>
+    <string name="profiles_header_subtitle">Настройте поля карточки заказа, склад и названия разделов под свой бизнес — с нуля или на основе готового шаблона.</string>
+    <string name="profiles_create_custom_btn">Создать свой профиль с нуля</string>
+    <string name="profiles_section_my">Мои профили</string>
+    <string name="profiles_my_empty">Пользовательских профилей пока нет. Создайте свой с нуля или скопируйте готовый шаблон.</string>
+    <string name="profiles_section_presets">Готовые шаблоны</string>
+    <string name="profiles_badge_active">Активный</string>
+    <string name="profiles_meta_stock_on">Склад вкл • полей: %1$d</string>
+    <string name="profiles_meta_stock_off">Склад выкл • полей: %1$d</string>
+    <string name="profiles_action_configure">Настроить</string>
+    <string name="profiles_action_duplicate">Создать копию</string>
+    <string name="profiles_switched">Выбран профиль: %1$s</string>
+    <string name="profiles_duplicated">Копия профиля создана</string>
+    <string name="profiles_delete_title">Удалить профиль?</string>
+    <string name="profiles_delete_message">Профиль «%1$s» будет удалён. Уже созданные заказы сохранятся.</string>
+    <string name="profiles_deleted">Профиль удалён</string>
+    <string name="profiles_unnamed">Без названия</string>
+
+    <string name="profile_editor_new_title">Новый профиль</string>
+    <string name="profile_editor_new_header">Новый профиль с нуля</string>
+    <string name="profile_editor_new_hint">Задайте название, иконку и нужные поля заказа. Позже всё можно изменить в любой момент.</string>
+    <string name="profile_section_general">Основное</string>
+    <string name="profile_name_ru_hint">Название профиля *</string>
+    <string name="profile_name_en_hint">Название на английском (необязательно)</string>
+    <string name="profile_error_name_empty">Введите название профиля</string>
+    <string name="profile_emoji_label">Иконка профиля</string>
+    <string name="profile_emoji_none">Без иконки</string>
+    <string name="profile_use_stock_title">Использовать склад и запчасти</string>
+    <string name="profile_use_stock_hint">Включает вкладку склада и выбор запчастей в заказе. Фото в заказах доступны всегда.</string>
+    <string name="profile_section_fields">Поля карточки заказа</string>
+    <string name="profile_fields_empty_hint">Полей пока нет. Нажмите «Добавить поле», чтобы собрать свою карточку заказа.</string>
+    <string name="profile_section_terms">Названия разделов и ролей</string>
+    <string name="profile_term_stock">Вкладка склада</string>
+    <string name="profile_create_button">Создать профиль</string>
+    <string name="profile_created">Профиль создан</string>
+    <string name="profile_delete_button">Удалить профиль</string>
+    <string name="profile_reset_preset">Сбросить настройки пресета</string>
+    <string name="profile_field_name_main">Название *</string>
+    <string name="profile_field_name_main_optional">Название</string>
+    <string name="profile_field_name_en_optional">На английском (необязательно)</string>
+    <string name="profile_term_reset">Сбросить</string>
+
+    <string name="onboarding_create_custom_title">Создать свой профиль с нуля</string>
+    <string name="onboarding_create_custom_subtitle">Свои поля заказа, иконка, склад и названия разделов</string>
+    <string name="onboarding_or_template">Или начните с готового шаблона</string>
 </resources>
